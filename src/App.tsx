@@ -265,9 +265,18 @@ const BOTONES_NUEVA_EVENTO: { clave: string; tipo: TipoEvento; grupo?: string; e
 // Lógica de "insertar set de fotos listas" extraída a función pura (2026-11-28) para que la usen
 // tanto el botón del álbum (handleInsertarSetFotosCompleto) como el alta "Nueva <evento>" sin
 // duplicarla. Recibe el set ya filtrado y devuelve las fotos/portada resultantes y los conteos.
-const insertarSetFotosEnDatos = (datosBase: InvitacionDatos, setDelEvento: FotoLista[]) => {
+// modo "sumar" (default, Álbum y alta "Nueva…"): agrega el set a lo que ya hay y NUNCA pisa una
+// portada existente. modo "reemplazar" (solo cambio de Tipo de Evento sobre fotos de muestra):
+// parte de galería vacía, pone el set completo y SIEMPRE fija la portada -- la marcada esPortada
+// o, si ninguna lo está, la primera del set.
+const insertarSetFotosEnDatos = (
+  datosBase: InvitacionDatos,
+  setDelEvento: FotoLista[],
+  modo: "sumar" | "reemplazar" = "sumar"
+) => {
+  const reemplazar = modo === "reemplazar";
   const maxFotosPermitidas = paquetes[datosBase.paquete].maxFotos;
-  const nuevasFotos = [...(datosBase.fotos || [])];
+  const nuevasFotos: string[] = reemplazar ? [] : [...(datosBase.fotos || [])];
   const yaPresentes = new Set(nuevasFotos);
   let insertadas = 0;
   let descartadasPorLimite = 0;
@@ -283,11 +292,14 @@ const insertarSetFotosEnDatos = (datosBase: InvitacionDatos, setDelEvento: FotoL
     insertadas++;
   }
 
-  const fotoDePortada = setDelEvento.find(f => f.esPortada);
+  const fotoDePortada = setDelEvento.find(f => f.esPortada) || (reemplazar ? setDelEvento[0] : undefined);
   let fotoPortada = datosBase.fotoPortada;
   let portadaPuesta = false;
   let portadaYaExistia = false;
-  if (fotoDePortada) {
+  if (reemplazar) {
+    fotoPortada = fotoDePortada?.url;
+    portadaPuesta = !!fotoDePortada;
+  } else if (fotoDePortada) {
     if (!datosBase.fotoPortada) {
       fotoPortada = fotoDePortada.url;
       portadaPuesta = true;
@@ -336,6 +348,68 @@ const aplicarFondoGaleriaEnDatos = (prev: InvitacionDatos, tipo: TipoEvento, url
     [tipo]: url
   }
 });
+
+// Decide qué pasa con las fotos al cambiar el Tipo de Evento de una invitación ya abierta
+// (2026-11-28). Solo actúa si el contenido visual actual es "de muestra": todas sus URLs
+// (fotos y portada) pertenecen a algún set de fotos listas, o no hay ninguna. Si ya hay fotos
+// reales de la clienta, no toca nada. Devuelve solo los campos a cambiar (vacío = sin cambios)
+// y, si hace falta, el aviso para el admin.
+type AvisoCambioEvento = { mensaje: string; tipo: "success" | "info" };
+const resolverFotosAlCambiarEvento = (
+  datosActual: InvitacionDatos,
+  tipoNuevo: TipoEvento,
+  fotosListas: FotoLista[],
+  fondosListos: FondoListo[]
+): { cambios: Partial<InvitacionDatos>; aviso?: AvisoCambioEvento } => {
+  const urlsActuales = [...(datosActual.fotos || []), ...(datosActual.fotoPortada ? [datosActual.fotoPortada] : [])];
+  const urlsDeSets = new Set(fotosListas.map(f => f.url));
+  const esDeMuestra = urlsActuales.every(u => urlsDeSets.has(u));
+  const etiqueta = TIPOS_EVENTO.find(t => t.id === tipoNuevo)?.label || "Evento";
+
+  if (!esDeMuestra) {
+    return { cambios: {}, aviso: { mensaje: "El evento cambió; las fotos no se tocaron porque ya son de la clienta", tipo: "info" } };
+  }
+
+  // XV no tiene set propio en la invitación: vuelve a sus fotos por tema, como siempre.
+  if (tipoNuevo === "xv") {
+    return {
+      cambios: { fotos: [], fotoPortada: "" },
+      aviso: { mensaje: `Fotos y portada actualizadas a ${etiqueta}`, tipo: "success" }
+    };
+  }
+
+  // Eventos con grupos (hoy solo cumpleaños: niña/niño): el grupo de las fotos actuales decide.
+  const hayGrupos = fotosListas.some(f => f.evento === tipoNuevo && f.grupo);
+  let grupo: string | undefined;
+  if (hayGrupos) {
+    const gruposActuales = new Set(
+      fotosListas.filter(f => urlsActuales.includes(f.url)).map(f => f.grupo).filter((g): g is string => !!g)
+    );
+    const grupoUnico = gruposActuales.size === 1 ? [...gruposActuales][0] : undefined;
+    const existeEnNuevo = !!grupoUnico && fotosListas.some(f => f.evento === tipoNuevo && f.grupo === grupoUnico);
+    if (!existeEnNuevo) {
+      return {
+        cambios: {},
+        aviso: { mensaje: `El evento cambió a ${etiqueta}, pero no sé qué set de fotos usar -- elige el set en Álbum`, tipo: "info" }
+      };
+    }
+    grupo = grupoUnico;
+  }
+
+  const setDelEvento = fotosListas.filter(f => f.evento === tipoNuevo && (!hayGrupos || f.grupo === grupo));
+  let resultado: InvitacionDatos = insertarSetFotosEnDatos({ ...datosActual, fotos: [], fotoPortada: undefined }, setDelEvento, "reemplazar").datos;
+  const primerFondo = fondosListos.find(f => f.evento === tipoNuevo);
+  if (primerFondo) resultado = aplicarFondoGaleriaEnDatos(resultado, tipoNuevo, primerFondo.url);
+
+  return {
+    cambios: {
+      fotos: resultado.fotos,
+      fotoPortada: resultado.fotoPortada || "",
+      fondosGaleriaPorEvento: resultado.fondosGaleriaPorEvento
+    },
+    aviso: { mensaje: `Fotos y portada actualizadas a ${etiqueta}`, tipo: "success" }
+  };
+};
 
 // Resuelve el tipo de evento de una fila de "Mis Invitaciones" (campo ligero `tipoEvento`,
 // extraído server-side en list-invitaciones.ts) -- ausente o desconocido = "xv", mismo criterio
@@ -4815,7 +4889,19 @@ export default function App() {
   // conocido -- si el admin (o el cliente desde su propio formulario) ya los editó, se
   // respetan tal cual, nunca se sobreescriben. Nada de esto toca temas, paquetes, precios ni
   // secciones -- solo estas dos piezas de texto de ejemplo.
+  // Además, si las fotos actuales son de muestra (ver resolverFotosAlCambiarEvento), se cambian
+  // a las del evento nuevo; si ya son de la clienta, no se tocan. Elegir el mismo tipo que ya
+  // tiene la invitación no toca fotos.
   const handleSeleccionarTipoEvento = (tipo: TipoEvento) => {
+    const tipoAnterior: TipoEvento = (datos.tipoEvento && TEXTOS_POR_EVENTO[datos.tipoEvento]) ? datos.tipoEvento : "xv";
+    let cambiosFotos: Partial<InvitacionDatos> = {};
+    let avisoFotos: AvisoCambioEvento | undefined;
+    if (tipo !== tipoAnterior) {
+      const r = resolverFotosAlCambiarEvento(datos, tipo, fotosListasActivas, fondosListosActivos);
+      cambiosFotos = r.cambios;
+      avisoFotos = r.aviso;
+    }
+
     setDatos(prev => {
       const mensajeEsDefaultConocido = !prev.mensajeBienvenida?.trim() || MENSAJES_BIENVENIDA_DEFAULT_CONOCIDOS.includes(prev.mensajeBienvenida);
       const nuevoMensajeDefault = MENSAJE_BIENVENIDA_POR_EVENTO[tipo];
@@ -4828,8 +4914,10 @@ export default function App() {
         itinerario = ITINERARIO_BODA_POR_PAQUETE[prev.paquete] || prev.itinerario;
       }
 
-      return { ...prev, tipoEvento: tipo, mensajeBienvenida, itinerario };
+      return { ...prev, tipoEvento: tipo, mensajeBienvenida, itinerario, ...cambiosFotos };
     });
+
+    if (avisoFotos) mostrarToast(avisoFotos.mensaje, avisoFotos.tipo);
   };
 
   // Limpiar formulario completo
