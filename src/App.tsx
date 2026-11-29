@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, ChangeEvent, MouseEvent, useMemo, useCallback, memo } from "react";
+import { useState, useEffect, useRef, ChangeEvent, MouseEvent, useMemo, useCallback, memo, CSSProperties } from "react";
 import {
   Sparkles,
   Settings,
@@ -2293,6 +2293,22 @@ const notificarAdminTelegram = (mensaje: string) => {
 // administra el admin desde "Lista Pases", este formulario no toca la lista de invitados.
 const SECCIONES_INTAKE_TOGGLEABLES = ["mensaje", "ceremonia", "recepcion", "itinerario", "vestimenta", "familia", "regalos"];
 
+// Iframe de la vista previa en vivo del formulario de la clienta (2026-11-29). `sandbox` SIN
+// allow-same-origin, allow-popups ni allow-forms: la invitación corre aislada, no puede abrir
+// ventanas (el botón de WhatsApp del RSVP queda inerte), ni navegar, ni tocar el formulario ni la
+// sesión de Supabase de la página. Es la segunda barrera (la primera: la previa no lleva ?iid=).
+function PrevisaInvitacionIntake({ html, className, style }: { html: string; className?: string; style?: CSSProperties }) {
+  return (
+    <iframe
+      title="Vista previa de tu invitación"
+      srcDoc={html}
+      sandbox="allow-scripts"
+      className={className}
+      style={style}
+    />
+  );
+}
+
 // Switch chico reutilizado por cada sección opcional del formulario público -- mismo patrón
 // visual que SeccionesToggleList del editor, para que un cliente que también haya visto la
 // demo del catálogo reconozca el control. `colorAcento` (2026-11-22): antes siempre era la
@@ -2418,6 +2434,17 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
   // fuente que usa el fondo de la invitación real (`datos.bgImages[tema.id]` en templates.ts).
   const [bgImageCliente, setBgImageCliente] = useState<string | null>(null);
 
+  // Vista previa en vivo (2026-11-29): la base de la invitación tal cual vino de Supabase (con
+  // los defaults del paquete para lo que falte) y el tema del CATÁLOGO (sin resolver --
+  // generarHTMLFinal ya aplica resolverTemaEfectivo por dentro). La previa se arma a partir de
+  // estos dos más lo que la clienta va escribiendo; nunca escribe nada en Supabase.
+  const [datosBaseCliente, setDatosBaseCliente] = useState<InvitacionDatos | null>(null);
+  const [temaBaseCliente, setTemaBaseCliente] = useState<TemaConfig>(temaRespaldo);
+  const [previaHtml, setPreviaHtml] = useState<string | null>(null);
+  const [previaFallo, setPreviaFallo] = useState(false);
+  // Solo móvil: la previa a pantalla completa (capa encima del formulario).
+  const [mostrarPreviaMovil, setMostrarPreviaMovil] = useState(false);
+
   const [form, setForm] = useState({
     fecha: "",
     mensajeBienvenida: "",
@@ -2478,6 +2505,10 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
         setTemaCliente(resolverTemaEfectivo(dc as InvitacionDatos, temaBase));
         setBgImageCliente((dc.bgImages && dc.bgImages[temaBase.id]) || null);
         const paqueteDelCliente = (dc.paquete as "basico" | "premium" | "deluxe") || "basico";
+        // Base para la vista previa en vivo (ver datosBaseCliente arriba). Solo se usa para
+        // armar el HTML de la previa; el guardado real sigue leyendo la fila fresca en handleEnviar.
+        setDatosBaseCliente({ ...datosDefault[paqueteDelCliente], ...dc } as InvitacionDatos);
+        setTemaBaseCliente(temaBase);
         setMaxFotos(paquetes[paqueteDelCliente]?.maxFotos || 4);
         // Secciones EFECTIVAMENTE incluidas en ESTA invitación (2026-11-29), con la misma regla que
         // la invitación pública (templates.ts: catálogo del paquete menos seccionesExcluidas), más
@@ -2575,6 +2606,68 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
     // que limpiar que vaya a chocar con otra pantalla -- las demás rutas de esta app no usan
     // este mismo id).
   }, [temaCliente]);
+
+  // Secciones que quedan excluidas al guardar: solo las que este formulario muestra como
+  // interruptor las decide la clienta; el resto de exclusiones de la invitación se conserva.
+  // Único punto de verdad: lo usan handleEnviar (guardado real) y la vista previa en vivo.
+  const calcularSeccionesExcluidasFinal = (baseExcluidas: string[]): string[] => {
+    const togglesVisibles = SECCIONES_INTAKE_TOGGLEABLES.filter(s => seccionesDisponibles.includes(s));
+    return Array.from(new Set([
+      ...baseExcluidas.filter(s => !togglesVisibles.includes(s)),
+      ...seccionesExcluidasCliente.filter(s => togglesVisibles.includes(s))
+    ]));
+  };
+
+  // Datos de la invitación con lo capturado en el formulario encima de `base`. Misma forma que
+  // se guarda en datos_completos (handleEnviar) -- la previa usa exactamente esto, así lo que ve
+  // la clienta es lo que va a quedar.
+  const construirDatosDesdeFormulario = (base: Partial<InvitacionDatos>): Partial<InvitacionDatos> => ({
+    ...base,
+    nombre: nombreQuinceanera.trim() || base.nombre,
+    fecha: form.fecha,
+    mensajeBienvenida: form.mensajeBienvenida,
+    ceremonia: { lugar: form.ceremoniaLugar, hora: form.ceremoniaHora, direccion: form.ceremoniaDireccion, maps: form.ceremoniaMaps },
+    recepcion: { lugar: form.recepcionLugar, hora: form.recepcionHora, direccion: form.recepcionDireccion, maps: form.recepcionMaps },
+    itinerario: form.itinerario.filter(i => i.hora || i.evento),
+    dressCode: form.dressCode,
+    padres: form.padres.filter(p => p.trim()),
+    padrinos: form.padrinos.filter(p => p.trim()),
+    mesaRegalos: form.mesaRegalos,
+    datosBancarios: form.datosBancarios,
+    hashtag: form.hashtag,
+    cancion: form.cancion,
+    fotoPortada: form.fotoPortada,
+    fotos: form.fotos,
+    seccionesExcluidas: calcularSeccionesExcluidasFinal(base.seccionesExcluidas || [])
+  });
+
+  // Vista previa en vivo (2026-11-29): regenera el HTML de la invitación con el estado actual del
+  // formulario, con un debounce de 600 ms para no regenerar en cada tecla. Usa el MISMO generador
+  // que el editor (generarHTMLFinal) en modo esVistaPreviaEditor. Nunca escribe nada:
+  //  - el iframe va sin mismo origen y sin popups/formularios (sandbox, ver PrevisaInvitacionIntake);
+  //  - la previa no lleva ?iid=, así que no registra aperturas, RSVP ni avisos de Telegram.
+  // Se excluye la apertura (sobre/cortina) por rapidez, igual que la previa del catálogo.
+  // Si la generación falla, el formulario sigue igual sin previa (previaFallo oculta el bloque).
+  useEffect(() => {
+    if (cargando || !datosBaseCliente) return;
+    const id = setTimeout(() => {
+      try {
+        const datosPrevia = {
+          ...construirDatosDesdeFormulario(datosBaseCliente),
+          seccionesExcluidas: Array.from(new Set([...calcularSeccionesExcluidasFinal(datosBaseCliente.seccionesExcluidas || []), "apertura"]))
+        } as InvitacionDatos;
+        setPreviaHtml(generarHTMLFinal(datosPrevia, temaBaseCliente, { esVistaPreviaEditor: true }));
+        setPreviaFallo(false);
+      } catch {
+        setPreviaHtml(null);
+        setPreviaFallo(true);
+      }
+    }, 600);
+    return () => clearTimeout(id);
+    // Dependencias: todo lo que alimenta construirDatosDesdeFormulario. (Las funciones de arriba se
+    // recrean en cada render, así que se listan sus entradas reales, no las funciones.)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cargando, datosBaseCliente, temaBaseCliente, nombreQuinceanera, form, seccionesDisponibles, seccionesExcluidasCliente]);
 
   const actualizar = (campo: keyof typeof form, valor: any) => setForm(prev => ({ ...prev, [campo]: valor }));
 
@@ -2693,30 +2786,7 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
       // Solo las secciones que este formulario muestra como interruptor (visibles) las decide la
       // clienta; cualquier otra exclusión de la invitación (p. ej. familia/regalos en un Básico
       // que no las compró) se conserva tal cual.
-      const togglesVisibles = SECCIONES_INTAKE_TOGGLEABLES.filter(s => seccionesDisponibles.includes(s));
-      const seccionesExcluidasFinal = Array.from(new Set([
-        ...(base.seccionesExcluidas || []).filter(s => !togglesVisibles.includes(s)),
-        ...seccionesExcluidasCliente.filter(s => togglesVisibles.includes(s))
-      ]));
-      const actualizado: Partial<InvitacionDatos> = {
-        ...base,
-        nombre: nombreQuinceanera.trim() || base.nombre,
-        fecha: form.fecha,
-        mensajeBienvenida: form.mensajeBienvenida,
-        ceremonia: { lugar: form.ceremoniaLugar, hora: form.ceremoniaHora, direccion: form.ceremoniaDireccion, maps: form.ceremoniaMaps },
-        recepcion: { lugar: form.recepcionLugar, hora: form.recepcionHora, direccion: form.recepcionDireccion, maps: form.recepcionMaps },
-        itinerario: form.itinerario.filter(i => i.hora || i.evento),
-        dressCode: form.dressCode,
-        padres: form.padres.filter(p => p.trim()),
-        padrinos: form.padrinos.filter(p => p.trim()),
-        mesaRegalos: form.mesaRegalos,
-        datosBancarios: form.datosBancarios,
-        hashtag: form.hashtag,
-        cancion: form.cancion,
-        fotoPortada: form.fotoPortada,
-        fotos: form.fotos,
-        seccionesExcluidas: seccionesExcluidasFinal
-      };
+      const actualizado = construirDatosDesdeFormulario(base);
       const { error: errUpdate } = await window.supabaseClient
         .from("invitaciones")
         .update({
@@ -3119,6 +3189,13 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
                 <button type="button" onClick={() => irAPaso(pasos.indexOf(x) + 1)} className="intake-link-accent shrink-0 min-h-[44px] px-1 text-[11px] font-bold">Editar</button>
               </div>
             ))}
+            {/* Lo último que ve antes de guardar: su invitación completa, armada con sus datos. */}
+            {!previaFallo && previaHtml && (
+              <div className="pt-3">
+                <p className="text-[10px] font-extrabold uppercase tracking-wide mb-2" style={{ color: t.colors.accent }}>Así quedará tu invitación</p>
+                <PrevisaInvitacionIntake html={previaHtml} className="w-full rounded-2xl bg-white" style={{ height: 560, border: `1px solid ${t.colors.border}` }} />
+              </div>
+            )}
           </div>
         );
       default:
@@ -3128,7 +3205,7 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
 
   return (
     <div
-      className="min-h-screen py-6 px-4 pb-10"
+      className="min-h-screen py-6 px-4 pb-28 lg:pb-10"
       style={bgImageCliente
         ? { backgroundImage: `linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url('${bgImageCliente}')`, backgroundSize: "cover", backgroundPosition: "center", backgroundAttachment: "fixed" }
         : { background: t.bgGradient }}
@@ -3156,6 +3233,10 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
         .intake-link-accent:hover { opacity: 0.8; }
       ` }} />
 
+      {/* Pantalla ancha: dos columnas -- el asistente a la izquierda y la vista previa fija a la
+          derecha. En celular la previa vive en el botón flotante de abajo (y en el Resumen). */}
+      <div className="mx-auto w-full max-w-5xl lg:flex lg:items-start lg:justify-center lg:gap-8">
+      <div className="w-full max-w-xl mx-auto lg:mx-0 lg:shrink-0">
       <div
         className="max-w-xl mx-auto rounded-3xl p-6"
         style={{ background: t.colors.light, border: `1px solid ${t.colors.border}`, boxShadow: "0 25px 50px rgba(0,0,0,0.18)", fontFamily: `'${t.fontBody}', sans-serif`, color: t.textDark }}
@@ -3375,6 +3456,54 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
           );
         })()}
 
+        </div>
+      )}
+      </div>
+
+      {/* Columna de la vista previa (pantalla ancha). Oculta en el Resumen, donde va incrustada. */}
+      {!previaFallo && pasoActual !== "resumen" && (
+        <aside className="hidden lg:block lg:sticky lg:top-6 lg:shrink-0">
+          <p className="text-center text-xs font-bold mb-2" style={{ color: t.textDark }}>Así va quedando tu invitación</p>
+          <div className="rounded-[2.5rem] p-2.5 shadow-2xl" style={{ background: "#1e293b" }}>
+            {previaHtml ? (
+              <PrevisaInvitacionIntake html={previaHtml} className="block rounded-[2rem] bg-white" style={{ width: 360, height: 700, border: 0 }} />
+            ) : (
+              <div className="flex items-center justify-center rounded-[2rem] bg-white" style={{ width: 360, height: 700 }}>
+                <p className="text-xs" style={{ color: "#64748B" }}>Preparando tu vista previa…</p>
+              </div>
+            )}
+          </div>
+        </aside>
+      )}
+      </div>
+
+      {/* Celular: botón flotante que abre la previa a pantalla completa, encima del formulario. */}
+      {!previaFallo && pasoActual !== "resumen" && (
+        <div className="lg:hidden fixed bottom-4 inset-x-0 flex justify-center z-40 pointer-events-none">
+          <button
+            type="button"
+            onClick={() => setMostrarPreviaMovil(true)}
+            disabled={!previaHtml}
+            className="pointer-events-auto intake-btn-accent px-5 py-3 rounded-full font-bold text-sm shadow-xl transition"
+          >
+            Ver mi invitación 👀
+          </button>
+        </div>
+      )}
+
+      {mostrarPreviaMovil && previaHtml && (
+        <div className="lg:hidden fixed inset-0 z-50 flex flex-col" style={{ background: t.bgGradient }}>
+          <div className="flex items-center justify-between gap-3 px-4 py-3 shrink-0">
+            <p className="intake-heading text-sm font-bold">Así va quedando tu invitación</p>
+            <button
+              type="button"
+              onClick={() => setMostrarPreviaMovil(false)}
+              className="intake-btn-accent px-4 py-2 rounded-xl font-bold text-sm transition"
+            >
+              Seguir editando
+            </button>
+          </div>
+          <PrevisaInvitacionIntake html={previaHtml} className="flex-1 w-full bg-white" style={{ border: 0 }} />
         </div>
       )}
     </div>
