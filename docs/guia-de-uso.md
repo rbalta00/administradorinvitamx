@@ -32,7 +32,7 @@ Estas son las secciones donde capturas los datos de la invitación. Son 9 — si
 | 5 | **Familia** | Padres y padrinos. |
 | 6 | **Regalos** | Mesa de regalos y datos bancarios (con botón de copiar para el invitado). |
 | 7 | **Álbum** | Las fotos de la galería (el número máximo depende del paquete — ver tabla abajo), el fondo de la invitación (subido a mano, o elegido con un clic de "Fondos listos" si tu evento ya tiene fondos predefinidos — hoy Boda y Cumpleaños — ver abajo) y la foto de portada. |
-| 8 | **Lista Pases** | Los invitados/familias con su número de pases, para generarles un link personalizado. Aquí también se asigna la mesa de cada familia (opcional) y se activa, si se contrató, el **Control de Acceso QR**. |
+| 8 | **Lista Pases** | Los invitados/familias con su número de pases, para generarles un link personalizado. Aquí también se asigna la mesa de cada familia (opcional) y se activa, si se contrató, el **Control de Acceso QR**. Con pases activos aparece también el panel **🪑 Acomodo de mesas** (crear mesas del salón, asignar cada familia a su mesa, ver sobrecupos y las familias sin mesa, e imprimir la hoja con el acomodo). |
 | 9 | **A Medida** | Personalización libre de colores, tipografía, estilo de apertura, itinerario, portada y más — **funciona con cualquier tema del catálogo**, no solo "Personalizado 🎨" (desde el 2026-11-19). Si no tocas nada aquí, cada control se queda con lo que trae el tema elegido. |
 
 **Máximo de fotos por paquete:** Básico 4 — Estándar 8 — Premium 14.

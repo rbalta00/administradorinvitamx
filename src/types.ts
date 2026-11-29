@@ -67,6 +67,10 @@ export interface InvitacionDatos {
    *  de familia muestra un QR de check-in en generarHTMLFinal (ver mostrarPaseFijo en
    *  templates.ts) que apunta a /?checkin=1&iid=...&fam=... */
   controlAccesoQR?: boolean;
+  /** Acomodo de mesas (2026-11-29, ver src/acomodoMesas.ts): definición del salón. Cada familia
+   *  se asigna a una mesa escribiendo el nombre de la mesa en `invitados[].mesa`. Vive solo en
+   *  datos_completos; no viaja en el link compartido (encodeState solo serializa KEY_MAP). */
+  mesas?: Array<{ nombre: string; lugares: number }>;
   bgImages?: Record<string, string>;
   /** Fondos "listos" de galería elegidos por EVENTO (2026-11-22, ver `fondosListos.ts` y
    *  `resolverFondoEfectivo` en templates.ts) -- a diferencia de `bgImages` (subido a mano,

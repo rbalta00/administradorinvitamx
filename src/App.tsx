@@ -44,6 +44,11 @@ import { FondoListo, FONDOS_LISTOS } from "./fondosListos";
 import { FotoLista, FOTOS_LISTAS } from "./fotosListas";
 import { sanearFotosListas, sanearFondosListos, fotosListasEfectivas, fondosListosEfectivos } from "./creativos";
 import EditorCreativos from "./EditorCreativos";
+import PanelAcomodoMesas from "./PanelAcomodoMesas";
+import {
+  mesasDeDatos, crearMesas, renombrarMesa, cambiarLugaresMesa, borrarMesa, familiasEnMesa,
+  asignarMesaFamilia, pasesActivosEnInvitacion, resumenAcomodo, generarHTMLAcomodoImprimible
+} from "./acomodoMesas";
 
 // Inicializar cliente de Supabase a partir de variables de entorno (Vite las inyecta en build time)
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
@@ -3523,7 +3528,7 @@ function CheckinPage({ invitacionId, famNombre }: { invitacionId: string | null;
   // /puerta/<codigo>[/<slug>] en vez de ?checkin=1&iid=...[&fam=...], para que alguien que llegó
   // por la ruta corta se quede en rutas cortas en vez de que un clic la regrese a la larga.
   const [codigoCortoPuerta, setCodigoCortoPuerta] = useState<string | null>(null);
-  const [invitados, setInvitados] = useState<{ nombre: string; pases: number }[]>([]);
+  const [invitados, setInvitados] = useState<{ nombre: string; pases: number; mesa?: string }[]>([]);
   const [registros, setRegistros] = useState<{ invitado_nombre: string; personas_registradas: number }[]>([]);
   const [busqueda, setBusqueda] = useState("");
   const [cantidadAConfirmar, setCantidadAConfirmar] = useState(1);
@@ -3739,6 +3744,9 @@ function CheckinPage({ invitacionId, famNombre }: { invitacionId: string | null;
           <span className="text-3xl block mb-2">🔳</span>
           <h1 className="text-lg font-bold text-slate-800">{invitado.nombre}</h1>
           <p className="text-xs text-slate-500 mt-1">{invitado.pases} pase{invitado.pases === 1 ? "" : "s"} asignado{invitado.pases === 1 ? "" : "s"}</p>
+          {invitado.mesa?.trim() && (
+            <p className="text-sm font-bold text-indigo-600 mt-2">🪑 Mesa: {invitado.mesa.trim()}</p>
+          )}
           {yaRegistrados > 0 && !confirmado && (
             <p className="text-xs font-bold text-amber-600 mt-2">Ya se registraron {yaRegistrados} de este pase.</p>
           )}
@@ -3830,6 +3838,9 @@ function CheckinPage({ invitacionId, famNombre }: { invitacionId: string | null;
                 <div>
                   <span className="block text-sm font-bold text-slate-800">{inv.nombre}</span>
                   <span className="block text-[11px] text-slate-500">{inv.pases} pase{inv.pases === 1 ? "" : "s"} asignado{inv.pases === 1 ? "" : "s"}</span>
+                  {inv.mesa?.trim() && (
+                    <span className="block text-[11px] font-bold text-indigo-600">🪑 Mesa: {inv.mesa.trim()}</span>
+                  )}
                 </div>
                 <span className={`px-2 py-1 rounded-full text-[10px] font-bold ${registrado >= inv.pases ? "bg-emerald-100 text-emerald-700" : registrado > 0 ? "bg-amber-100 text-amber-700" : "bg-slate-100 text-slate-500"}`}>
                   {registrado}/{inv.pases}
@@ -7435,6 +7446,69 @@ export default function App() {
     }));
   };
 
+  // Acomodo de mesas (2026-11-29, ver src/acomodoMesas.ts). Todo pasa por mesasDeDatos, así los
+  // índices del panel siempre corresponden a la lista normalizada que se muestra.
+  const handleCrearMesasAcomodo = (cantidad: number, lugares: number) => {
+    const res = crearMesas(mesasDeDatos(datos), cantidad, lugares);
+    if (res.error) { mostrarToast(res.error, "error"); return; }
+    setDatos(prev => ({ ...prev, mesas: res.mesas }));
+    mostrarToast(`Se crearon ${cantidad} ${cantidad === 1 ? "mesa" : "mesas"} de ${lugares} lugares.`, "success");
+  };
+
+  const handleRenombrarMesaAcomodo = (index: number, nombre: string): string | null => {
+    const res = renombrarMesa(datos, index, nombre);
+    if (res.error) return res.error;
+    setDatos(prev => ({ ...prev, mesas: res.mesas, invitados: res.invitados }));
+    return null;
+  };
+
+  const handleCambiarLugaresMesaAcomodo = (index: number, lugares: number): string | null => {
+    const res = cambiarLugaresMesa(mesasDeDatos(datos), index, lugares);
+    if (res.error) return res.error;
+    setDatos(prev => ({ ...prev, mesas: res.mesas }));
+    return null;
+  };
+
+  const handleBorrarMesaAcomodo = (index: number) => {
+    const mesas = mesasDeDatos(datos);
+    const mesa = mesas[index];
+    if (!mesa) return;
+    const aplicar = () => {
+      const res = borrarMesa(datos, index);
+      setDatos(prev => ({ ...prev, mesas: res.mesas, invitados: res.invitados }));
+      mostrarToast(
+        res.familiasDesasignadas > 0
+          ? `Mesa "${mesa.nombre}" borrada. ${res.familiasDesasignadas} ${res.familiasDesasignadas === 1 ? "familia quedó" : "familias quedaron"} sin mesa.`
+          : `Mesa "${mesa.nombre}" borrada.`,
+        "info"
+      );
+    };
+    const familias = familiasEnMesa(datos.invitados || [], mesa.nombre);
+    if (familias === 0) { aplicar(); return; }
+    setConfirmModal({
+      titulo: `Borrar "${mesa.nombre}"`,
+      mensaje: `Esta mesa tiene ${familias} ${familias === 1 ? "familia sentada" : "familias sentadas"}. Si la borras, ${familias === 1 ? "quedará" : "quedarán"} sin mesa asignada (podrás acomodarla de nuevo). ¿Borrar la mesa?`,
+      onAceptar: aplicar
+    });
+  };
+
+  const handleAsignarFamiliaMesa = (indexInvitado: number, nombreMesa: string) => {
+    setDatos(prev => ({ ...prev, invitados: asignarMesaFamilia(prev.invitados || [], indexInvitado, nombreMesa) }));
+  };
+
+  const handleImprimirAcomodo = () => {
+    const html = generarHTMLAcomodoImprimible(datos.nombre || "Invitación", resumenAcomodo(datos));
+    const ventana = window.open("", "_blank");
+    if (!ventana) {
+      mostrarToast("Tu navegador bloqueó la ventana de impresión. Permite ventanas emergentes para este sitio e intenta de nuevo.", "error");
+      return;
+    }
+    ventana.document.open();
+    ventana.document.write(html);
+    ventana.document.close();
+    setTimeout(() => { try { ventana.focus(); ventana.print(); } catch { /* el usuario puede imprimir a mano */ } }, 300);
+  };
+
   // Invitados: Parsear una línea de texto libre en { nombre, pases }. Acepta el formato en el
   // que el cliente naturalmente mande su lista (copiado/pegado de Excel/Sheets, Word, o
   // escrito a mano en WhatsApp) — no exigimos un archivo ni un formato específico:
@@ -10856,6 +10930,20 @@ export default function App() {
                   </div>
 
                 </div>
+
+                {/* Acomodo de mesas (2026-11-29) -- solo con pases activos; sin pases no hay lista de familias */}
+                {pasesActivosEnInvitacion(datos) && (
+                  <PanelAcomodoMesas
+                    mesas={mesasDeDatos(datos)}
+                    invitados={datos.invitados || []}
+                    onCrearMesas={handleCrearMesasAcomodo}
+                    onRenombrarMesa={handleRenombrarMesaAcomodo}
+                    onCambiarLugares={handleCambiarLugaresMesaAcomodo}
+                    onBorrarMesa={handleBorrarMesaAcomodo}
+                    onAsignarFamilia={handleAsignarFamiliaMesa}
+                    onImprimir={handleImprimirAcomodo}
+                  />
+                )}
               </div>
             )}
 
