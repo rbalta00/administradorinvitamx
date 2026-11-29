@@ -2315,6 +2315,39 @@ function IntakeSeccionToggle({ activa, onToggle, colorAcento }: { activa: boolea
   );
 }
 
+// Pasos del asistente de datos de la clienta (2026-11-29). El orden de la lista real lo arma
+// IntakeForm según el paquete de la clienta; aquí solo van los textos y tipos.
+type PasoIntake = "nombre" | "fecha" | "mensaje" | "ceremonia" | "recepcion" | "itinerario" | "familia" | "regalos" | "detalles" | "fotos" | "secciones" | "resumen";
+const TITULO_PASO_INTAKE: Record<PasoIntake, string> = {
+  nombre: "¿Cómo se llama?",
+  fecha: "¿Qué día y a qué hora?",
+  mensaje: "Tu mensaje de bienvenida",
+  ceremonia: "¿Dónde es la ceremonia?",
+  recepcion: "¿Dónde es la recepción?",
+  itinerario: "Itinerario y vestimenta",
+  familia: "Padres y padrinos",
+  regalos: "Mesa de regalos",
+  detalles: "Detalles extra",
+  fotos: "Tus fotos",
+  secciones: "¿Qué secciones quieres en tu invitación?",
+  resumen: "Revisa tu información",
+};
+const LABEL_SECCION_INTAKE: Record<string, string> = {
+  mensaje: "Mensaje de bienvenida",
+  ceremonia: "Ceremonia",
+  recepcion: "Recepción",
+  itinerario: "Itinerario",
+  vestimenta: "Código de vestimenta",
+  familia: "Padres y padrinos",
+  regalos: "Mesa de regalos",
+};
+// Sugerencias de mensaje para tipos de evento distintos de XV (los de fábrica de datosDefault
+// son de XV, así que aquí van textos neutros que no dicen "quince").
+const MENSAJES_SUGERIDOS_INTAKE_GENERICOS = [
+  "Con mucha ilusión te invito a celebrar este día tan especial conmigo.",
+  "Tu presencia haría este día aún más especial. ¡Te esperamos!",
+];
+
 // Formulario público (sin login) para que el cliente capture sus propios datos y fotos, en vez
 // de que el admin tenga que escribirlo todo a mano. Se accede por ?intake=1&iid=<id de la fila
 // en la tabla `invitaciones`> -- el middleware.ts del proyecto deja pasar este modo sin pedir la
@@ -2363,6 +2396,8 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
   // consulta falló/la tabla "aperturas" no existe todavía) -- a diferencia del panel admin, aquí
   // NUNCA se le muestra un "—" ni ningún error a la clienta, se oculta la línea en silencio.
   const [aperturasCliente, setAperturasCliente] = useState<number | null>(null);
+  // Paso actual del asistente (0 = bienvenida). Ver `pasos` más abajo, antes del render.
+  const [pasoIdx, setPasoIdx] = useState(0);
 
   // El formulario se viste con el tema de ESTA invitación (2026-11-22) -- mismas definiciones
   // de colores/tipografía/fondo que usa `generarHTMLFinal` para la invitación real del
@@ -2645,6 +2680,7 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
       ];
       const actualizado: Partial<InvitacionDatos> = {
         ...base,
+        nombre: nombreQuinceanera.trim() || base.nombre,
         fecha: form.fecha,
         mensajeBienvenida: form.mensajeBienvenida,
         ceremonia: { lugar: form.ceremoniaLugar, hora: form.ceremoniaHora, direccion: form.ceremoniaDireccion, maps: form.ceremoniaMaps },
@@ -2664,6 +2700,7 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
       const { error: errUpdate } = await window.supabaseClient
         .from("invitaciones")
         .update({
+          ...(nombreQuinceanera.trim() ? { nombre_quinceanera: nombreQuinceanera.trim() } : {}),
           datos_completos: actualizado,
           fecha_fiesta: form.fecha ? form.fecha.substring(0, 10) : null,
           foto_portada_url: form.fotoPortada || "",
@@ -2722,9 +2759,356 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
     );
   }
 
+  // Asistente paso a paso (2026-11-29): una pregunta por pantalla. La lista de pasos depende
+  // solo del paquete/complementos de la clienta (seccionesDisponibles), nunca de lo que ya
+  // apagó -- así el "Paso X de Y" no cambia mientras ella navega.
+  const seccionesOpcionales = SECCIONES_INTAKE_TOGGLEABLES.filter(sec => seccionDisponible(sec));
+  const pasos: PasoIntake[] = ["nombre", "fecha"];
+  if (seccionDisponible("mensaje")) pasos.push("mensaje");
+  if (seccionDisponible("ceremonia")) pasos.push("ceremonia");
+  if (seccionDisponible("recepcion")) pasos.push("recepcion");
+  if (seccionDisponible("itinerario") || seccionDisponible("vestimenta")) pasos.push("itinerario");
+  if (seccionDisponible("familia")) pasos.push("familia");
+  if (seccionDisponible("regalos")) pasos.push("regalos");
+  pasos.push("detalles", "fotos");
+  if (seccionesOpcionales.length > 0) pasos.push("secciones");
+  pasos.push("resumen");
+  const totalPasos = pasos.length;
+  // pasoIdx: 0 = bienvenida (no cuenta); 1..totalPasos = pasos[pasoIdx - 1].
+  const pasoActual: PasoIntake | null = pasoIdx >= 1 && pasoIdx <= totalPasos ? pasos[pasoIdx - 1] : null;
+  const puedeAvanzar = pasoActual === "nombre"
+    ? nombreQuinceanera.trim().length > 0
+    : pasoActual === "fecha"
+      ? form.fecha.length > 0
+      : true;
+  const esOpcional = pasoActual !== null && pasoActual !== "nombre" && pasoActual !== "fecha" && pasoActual !== "resumen";
+  const mensajesSugeridos: string[] = tipoEventoCliente === "xv"
+    ? Array.from(new Set(Object.values(datosDefault).map(d => d.mensajeBienvenida).filter((m): m is string => !!m))).slice(0, 2)
+    : MENSAJES_SUGERIDOS_INTAKE_GENERICOS;
+  const placeholderNombre = tipoEventoCliente === "xv"
+    ? "Ej. Sofía Valeria"
+    : tipoEventoCliente === "boda"
+      ? "Ej. Ana y Luis"
+      : "Ej. Nombre del festejado";
+  const hayBloquesSeguimiento = !!(pedidoInfo && (pedidoInfo.estado || pedidoInfo.precioTotal))
+    || aperturasCliente !== null
+    || (confirmaciones !== null && (confirmaciones.length > 0 || invitadosAsignados.length > 0));
+
+  const irAPaso = (i: number) => {
+    setError(null);
+    setPasoIdx(Math.max(0, Math.min(i, totalPasos)));
+    if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  // Resumen corto de lo capturado en cada paso, para la pantalla final.
+  const resumenPaso = (p: PasoIntake): string => {
+    const recorta = (txt: string, n = 60) => (txt.length > n ? txt.slice(0, n) + "…" : txt);
+    switch (p) {
+      case "nombre": return nombreQuinceanera.trim() || "Sin nombre";
+      case "fecha": return fechaBonitaHeader || "Sin fecha";
+      case "mensaje":
+        if (!seccionActivaParaCliente("mensaje")) return "No incluida";
+        return form.mensajeBienvenida.trim() ? recorta(form.mensajeBienvenida.trim()) : "Omitido";
+      case "ceremonia":
+        if (!seccionActivaParaCliente("ceremonia")) return "No incluida";
+        return form.ceremoniaLugar.trim() || "Sin datos";
+      case "recepcion":
+        if (!seccionActivaParaCliente("recepcion")) return "No incluida";
+        return form.recepcionLugar.trim() || "Sin datos";
+      case "itinerario": {
+        const partes: string[] = [];
+        if (seccionDisponible("itinerario")) {
+          partes.push(!seccionActivaParaCliente("itinerario")
+            ? "Itinerario no incluido"
+            : `${form.itinerario.filter(i => i.hora || i.evento).length} actividad(es)`);
+        }
+        if (seccionDisponible("vestimenta")) {
+          partes.push(!seccionActivaParaCliente("vestimenta")
+            ? "Vestimenta no incluida"
+            : (form.dressCode.trim() || "Sin código de vestimenta"));
+        }
+        return partes.join(" · ");
+      }
+      case "familia":
+        if (!seccionActivaParaCliente("familia")) return "No incluida";
+        return `${form.padres.filter(x => x.trim()).length} padre(s) · ${form.padrinos.filter(x => x.trim()).length} padrino(s)`;
+      case "regalos":
+        if (!seccionActivaParaCliente("regalos")) return "No incluida";
+        return form.mesaRegalos.trim() ? recorta(form.mesaRegalos.trim()) : "Sin datos";
+      case "detalles": {
+        const partes: string[] = [];
+        if (seccionDisponible("hashtag") && form.hashtag.trim()) partes.push(form.hashtag.trim());
+        if (form.cancion.trim()) partes.push("canción ✓");
+        return partes.join(" · ") || "Sin datos";
+      }
+      case "fotos":
+        return `${form.fotos.length} en galería${form.fotoPortada ? " · portada ✓" : ""}`;
+      case "secciones":
+        return `${seccionesOpcionales.filter(s => seccionActivaParaCliente(s)).length} de ${seccionesOpcionales.length} incluidas`;
+      default:
+        return "";
+    }
+  };
+
+  // Contenido de cada paso (solo el campo o campos de esa pregunta).
+  const contenidoPaso = (p: PasoIntake) => {
+    switch (p) {
+      case "nombre":
+        return (
+          <div className="space-y-2">
+            <label className={labelClass}>Nombre para tu invitación</label>
+            <input autoFocus type="text" value={nombreQuinceanera} onChange={(e) => setNombreQuinceanera(e.target.value)} placeholder={placeholderNombre} className={inputClass} />
+            <p className="text-[11px]" style={{ opacity: 0.7 }}>Así aparecerá en el título de tu invitación.</p>
+          </div>
+        );
+      case "fecha":
+        return (
+          <div className="space-y-2">
+            <label className={labelClass}>Fecha y hora del evento</label>
+            <input autoFocus type="datetime-local" value={form.fecha} onChange={(e) => actualizar("fecha", e.target.value)} className={inputClass} />
+            <p className="text-[11px]" style={{ opacity: 0.7 }}>No pasa nada, después podrás cambiarlo.</p>
+          </div>
+        );
+      case "mensaje": {
+        const activa = seccionActivaParaCliente("mensaje");
+        return (
+          <div className="space-y-3">
+            <div className="flex justify-end">
+              <IntakeSeccionToggle activa={activa} onToggle={() => toggleSeccionCliente("mensaje")} colorAcento={t.colors.accent} />
+            </div>
+            {activa && (
+              <>
+                <div className="flex flex-wrap gap-2">
+                  {mensajesSugeridos.map((m, i) => (
+                    <button key={i} type="button" onClick={() => actualizar("mensajeBienvenida", m)} className="intake-chip min-h-[44px] text-[11px] font-semibold px-3 py-2 rounded-full transition">
+                      ✨ Usar sugerencia {i + 1}
+                    </button>
+                  ))}
+                </div>
+                <textarea value={form.mensajeBienvenida} onChange={(e) => actualizar("mensajeBienvenida", e.target.value)} rows={4} placeholder="Escribe tu mensaje o usa una sugerencia" className={inputClass + " resize-none"} />
+              </>
+            )}
+          </div>
+        );
+      }
+      case "ceremonia": {
+        const activa = seccionActivaParaCliente("ceremonia");
+        return (
+          <div className="space-y-3">
+            <div className="flex justify-end">
+              <IntakeSeccionToggle activa={activa} onToggle={() => toggleSeccionCliente("ceremonia")} colorAcento={t.colors.accent} />
+            </div>
+            {activa && (
+              <div className="space-y-2">
+                <input type="text" value={form.ceremoniaLugar} onChange={(e) => actualizar("ceremoniaLugar", e.target.value)} placeholder="Lugar" className={inputClass} />
+                <input type="time" value={form.ceremoniaHora} onChange={(e) => actualizar("ceremoniaHora", e.target.value)} className={inputClass} />
+                <input type="text" value={form.ceremoniaDireccion} onChange={(e) => actualizar("ceremoniaDireccion", e.target.value)} placeholder="Dirección" className={inputClass} />
+                <input type="text" value={form.ceremoniaMaps} onChange={(e) => actualizar("ceremoniaMaps", e.target.value)} placeholder="Link de Google Maps (opcional)" className={inputClass} />
+              </div>
+            )}
+          </div>
+        );
+      }
+      case "recepcion": {
+        const activa = seccionActivaParaCliente("recepcion");
+        return (
+          <div className="space-y-3">
+            <div className="flex justify-end">
+              <IntakeSeccionToggle activa={activa} onToggle={() => toggleSeccionCliente("recepcion")} colorAcento={t.colors.accent} />
+            </div>
+            {activa && (
+              <div className="space-y-2">
+                <input type="text" value={form.recepcionLugar} onChange={(e) => actualizar("recepcionLugar", e.target.value)} placeholder="Lugar" className={inputClass} />
+                <input type="time" value={form.recepcionHora} onChange={(e) => actualizar("recepcionHora", e.target.value)} className={inputClass} />
+                <input type="text" value={form.recepcionDireccion} onChange={(e) => actualizar("recepcionDireccion", e.target.value)} placeholder="Dirección" className={inputClass} />
+                <input type="text" value={form.recepcionMaps} onChange={(e) => actualizar("recepcionMaps", e.target.value)} placeholder="Link de Google Maps (opcional)" className={inputClass} />
+              </div>
+            )}
+          </div>
+        );
+      }
+      case "itinerario":
+        return (
+          <div className="space-y-6">
+            {seccionDisponible("itinerario") && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className={tituloSeccionClass}>Itinerario</h3>
+                  <div className="flex items-center gap-2">
+                    {seccionActivaParaCliente("itinerario") && (
+                      <button type="button" onClick={agregarItinerario} className="intake-link-accent text-[11px] font-bold min-h-[44px] px-1">+ Agregar</button>
+                    )}
+                    <IntakeSeccionToggle activa={seccionActivaParaCliente("itinerario")} onToggle={() => toggleSeccionCliente("itinerario")} colorAcento={t.colors.accent} />
+                  </div>
+                </div>
+                {seccionActivaParaCliente("itinerario") && (
+                  <div className="space-y-2">
+                    {form.itinerario.map((item, i) => (
+                      <div key={i} className="flex gap-2">
+                        <input type="time" value={item.hora} onChange={(e) => actualizarItinerario(i, "hora", e.target.value)} className={inputClass + " w-28"} />
+                        <input type="text" value={item.evento} onChange={(e) => actualizarItinerario(i, "evento", e.target.value)} placeholder="Ej. Cena de gala" className={inputClass} />
+                        <button type="button" onClick={() => quitarItinerario(i)} className="text-rose-500 px-2 min-h-[44px]">✕</button>
+                      </div>
+                    ))}
+                    {form.itinerario.length === 0 && <p className="text-[11px]" style={{ opacity: 0.6 }}>Sin actividades todavía.</p>}
+                  </div>
+                )}
+              </div>
+            )}
+            {seccionDisponible("vestimenta") && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className={tituloSeccionClass}>Código de vestimenta</h3>
+                  <IntakeSeccionToggle activa={seccionActivaParaCliente("vestimenta")} onToggle={() => toggleSeccionCliente("vestimenta")} colorAcento={t.colors.accent} />
+                </div>
+                {seccionActivaParaCliente("vestimenta") && (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      {["Formal", "Etiqueta", "Casual elegante", "De gala"].map(op => (
+                        <button key={op} type="button" onClick={() => actualizar("dressCode", op)} className="intake-chip min-h-[44px] text-[11px] font-semibold px-3 py-2 rounded-full transition">{op}</button>
+                      ))}
+                    </div>
+                    <input type="text" value={form.dressCode} onChange={(e) => actualizar("dressCode", e.target.value)} placeholder="Ej. Formal / Etiqueta" className={inputClass} />
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      case "familia": {
+        const activa = seccionActivaParaCliente("familia");
+        return (
+          <div className="space-y-3">
+            <div className="flex justify-end">
+              <IntakeSeccionToggle activa={activa} onToggle={() => toggleSeccionCliente("familia")} colorAcento={t.colors.accent} />
+            </div>
+            {activa && (
+              <>
+                <p className="text-[10px] font-bold uppercase tracking-wide mb-1.5" style={{ opacity: 0.6 }}>Padres</p>
+                <div className="space-y-2 mb-4">
+                  <input type="text" value={form.padres[0] || ""} onChange={(e) => actualizar("padres", [e.target.value, form.padres[1] || ""])} placeholder="Nombre del papá" className={inputClass} />
+                  <input type="text" value={form.padres[1] || ""} onChange={(e) => actualizar("padres", [form.padres[0] || "", e.target.value])} placeholder="Nombre de la mamá" className={inputClass} />
+                </div>
+                <div className="flex items-center justify-between mb-1.5">
+                  <p className="text-[10px] font-bold uppercase tracking-wide" style={{ opacity: 0.6 }}>Padrinos</p>
+                  <button type="button" onClick={agregarPadrino} className="intake-link-accent text-[11px] font-bold min-h-[44px] px-1">+ Agregar</button>
+                </div>
+                <div className="space-y-2">
+                  {form.padrinos.map((p, i) => (
+                    <div key={i} className="flex gap-2">
+                      <input type="text" value={p} onChange={(e) => actualizarPadrino(i, e.target.value)} placeholder="Nombre del padrino/madrina" className={inputClass} />
+                      <button type="button" onClick={() => quitarPadrino(i)} className="text-rose-500 px-2 min-h-[44px]">✕</button>
+                    </div>
+                  ))}
+                  {form.padrinos.length === 0 && <p className="text-[11px]" style={{ opacity: 0.6 }}>Sin padrinos todavía.</p>}
+                </div>
+              </>
+            )}
+          </div>
+        );
+      }
+      case "regalos": {
+        const activa = seccionActivaParaCliente("regalos");
+        return (
+          <div className="space-y-3">
+            <div className="flex justify-end">
+              <IntakeSeccionToggle activa={activa} onToggle={() => toggleSeccionCliente("regalos")} colorAcento={t.colors.accent} />
+            </div>
+            {activa && (
+              <>
+                <label className={labelClass}>Mesa de regalos</label>
+                <textarea value={form.mesaRegalos} onChange={(e) => actualizar("mesaRegalos", e.target.value)} rows={2} placeholder="Ej. Liverpool No. Evento 12345" className={inputClass + " resize-none mb-3"} />
+                <label className={labelClass}>Datos bancarios (opcional)</label>
+                <textarea value={form.datosBancarios} onChange={(e) => actualizar("datosBancarios", e.target.value)} rows={2} placeholder="Banco, CLABE, beneficiario..." className={inputClass + " resize-none"} />
+              </>
+            )}
+          </div>
+        );
+      }
+      case "detalles":
+        return (
+          <div className="space-y-4">
+            {seccionDisponible("hashtag") && (
+              <div>
+                <label className={labelClass}>Hashtag (opcional)</label>
+                <input type="text" value={form.hashtag} onChange={(e) => actualizar("hashtag", e.target.value)} placeholder="#MisXV" className={inputClass} />
+              </div>
+            )}
+            <div>
+              <label className={labelClass}>Link de tu canción (opcional)</label>
+              <input type="text" value={form.cancion} onChange={(e) => actualizar("cancion", e.target.value)} placeholder="https://..." className={inputClass} />
+            </div>
+          </div>
+        );
+      case "fotos":
+        return (
+          <div className="space-y-3">
+            <label className={labelClass}>Foto de portada</label>
+            {form.fotoPortada && (
+              <img src={form.fotoPortada} alt="Portada" className="w-full h-40 object-cover rounded-lg mb-2" style={{ border: `1px solid ${t.colors.border}` }} referrerPolicy="no-referrer" />
+            )}
+            <label className="intake-dropzone flex items-center justify-center gap-2 p-3 rounded-lg cursor-pointer transition min-h-[44px]">
+              <span className="text-xs font-bold">{subiendoFoto === "portada" ? "Subiendo..." : (form.fotoPortada ? "Cambiar foto de portada" : "Subir foto de portada")}</span>
+              <input type="file" accept="image/*" className="hidden" onChange={handleSubirPortada} disabled={!!subiendoFoto} />
+            </label>
+
+            <label className={labelClass + " mt-4"}>Galería ({form.fotos.length}/{maxFotos})</label>
+            {form.fotos.length > 0 && (
+              <div className="grid grid-cols-3 gap-2 mb-2">
+                {form.fotos.map((url, i) => (
+                  <div key={i} className="relative aspect-square rounded-lg overflow-hidden" style={{ border: `1px solid ${t.colors.border}` }}>
+                    <img src={url} alt={`Foto ${i + 1}`} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
+                    <button
+                      type="button"
+                      onClick={() => actualizar("fotos", form.fotos.filter((_, idx) => idx !== i))}
+                      className="absolute top-1 right-1 w-6 h-6 bg-black/60 text-white rounded-full text-[10px] flex items-center justify-center"
+                    >✕</button>
+                  </div>
+                ))}
+              </div>
+            )}
+            {form.fotos.length < maxFotos && (
+              <label className="intake-dropzone flex items-center justify-center gap-2 p-3 rounded-lg cursor-pointer transition min-h-[44px]">
+                <span className="text-xs font-bold">{subiendoFoto === "galeria" ? "Subiendo..." : `Subir fotos (hasta ${maxFotos})`}</span>
+                <input type="file" accept="image/*" multiple className="hidden" onChange={handleSubirGaleria} disabled={!!subiendoFoto} />
+              </label>
+            )}
+          </div>
+        );
+      case "secciones":
+        return (
+          <div className="space-y-1">
+            <p className="text-[12px] mb-3" style={{ opacity: 0.85 }}>Apaga las que no quieras mostrar. Todas las que ves aquí vienen en lo que compraste.</p>
+            {seccionesOpcionales.map(sec => (
+              <div key={sec} className="flex items-center justify-between gap-3 py-2.5 border-b intake-divider">
+                <span className="text-sm font-semibold">{LABEL_SECCION_INTAKE[sec] || sec}</span>
+                <IntakeSeccionToggle activa={seccionActivaParaCliente(sec)} onToggle={() => toggleSeccionCliente(sec)} colorAcento={t.colors.accent} />
+              </div>
+            ))}
+          </div>
+        );
+      case "resumen":
+        return (
+          <div className="space-y-2">
+            {pasos.filter(x => x !== "resumen").map(x => (
+              <div key={x} className="flex items-start justify-between gap-3 rounded-xl px-3 py-2.5" style={{ background: "rgba(255,255,255,0.7)", border: `1px solid ${t.colors.border}` }}>
+                <div className="min-w-0">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wide" style={{ color: t.colors.accent }}>{TITULO_PASO_INTAKE[x]}</p>
+                  <p className="text-[12px] break-words" style={{ color: t.textDark }}>{resumenPaso(x)}</p>
+                </div>
+                <button type="button" onClick={() => irAPaso(pasos.indexOf(x) + 1)} className="intake-link-accent shrink-0 min-h-[44px] px-1 text-[11px] font-bold">Editar</button>
+              </div>
+            ))}
+          </div>
+        );
+      default:
+        return null;
+    }
+  };
+
   return (
     <div
-      className="min-h-screen py-6 px-4 pb-28 sm:pb-6"
+      className="min-h-screen py-6 px-4 pb-10"
       style={bgImageCliente
         ? { backgroundImage: `linear-gradient(rgba(0,0,0,0.3), rgba(0,0,0,0.3)), url('${bgImageCliente}')`, backgroundSize: "cover", backgroundPosition: "center", backgroundAttachment: "fixed" }
         : { background: t.bgGradient }}
@@ -2743,6 +3127,11 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
         .intake-btn-accent { background: ${t.colors.accent}; color: ${t.textLight}; font-family: '${t.fontBody}', sans-serif; }
         .intake-btn-accent:hover:not(:disabled) { filter: brightness(0.93); }
         .intake-btn-accent:disabled { opacity: 0.5; cursor: default; }
+        .intake-btn-ghost { background: transparent; color: ${t.colors.accent}; border: 1px solid ${t.colors.border}; font-family: '${t.fontBody}', sans-serif; }
+        .intake-btn-ghost:hover:not(:disabled) { background: ${t.colors.light}; }
+        .intake-btn-ghost:disabled { opacity: 0.5; cursor: default; }
+        .intake-chip { background: #FFFFFF; border: 1px solid ${t.colors.border}; color: ${t.textDark}; font-family: '${t.fontBody}', sans-serif; }
+        .intake-chip:hover { border-color: ${t.colors.accent}; }
         .intake-link-accent { color: ${t.colors.accent}; }
         .intake-link-accent:hover { opacity: 0.8; }
       ` }} />
@@ -2763,22 +3152,78 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
             <span style={{ color: t.colors.accent, fontSize: 14 }}>{t.decorativeEmoji}</span>
             <span style={{ height: 1, width: 44, background: t.colors.border }} />
           </div>
-          <p className="text-xs" style={{ opacity: 0.85 }}>Hola{nombreQuinceanera ? `, ${nombreQuinceanera}` : ""} — llena lo que tengas listo y súbelo. Puedes volver a este mismo link después si te falta algo.</p>
-          <p className="text-[11px] rounded-lg px-2.5 py-2 mt-3 text-left" style={{ background: `${t.colors.accent}14`, border: `1px solid ${t.colors.border}`, color: t.textDark }}>
-            💡 Cada sección trae un interruptor <span className="font-bold">Incluida / No incluida</span>. Todas las que ves aquí vienen en lo que compraste — si alguna no te interesa (ej. no quieres poner padrinos), apágala y tu invitación final no la va a mostrar.
-          </p>
         </div>
 
         {error && (
           <div className="mb-4 p-2.5 bg-rose-50 border border-rose-300 rounded-lg text-[11px] text-rose-700 font-semibold">{error}</div>
         )}
 
-        {enviado && (
-          <div className="mb-4 p-3 rounded-xl text-[12px] font-semibold text-center" style={{ background: `${t.colors.accent}14`, border: `1px solid ${t.colors.accent}`, color: t.colors.accent }}>
-            ¡Listo! Tu información quedó guardada. Puedes cerrar esta página o seguir editando cuando quieras con este mismo link.
+        {enviado ? (
+          <div className="text-center space-y-4 py-4">
+            <span className="text-4xl" aria-hidden="true">🎉</span>
+            <div className="p-3 rounded-xl text-[12px] font-semibold" style={{ background: `${t.colors.accent}14`, border: `1px solid ${t.colors.accent}`, color: t.colors.accent }}>
+              ¡Listo! Tu información quedó guardada. Puedes cerrar esta página o seguir editando cuando quieras con este mismo link.
+            </div>
+            <button type="button" onClick={() => { setEnviado(false); irAPaso(1); }} className="intake-btn-ghost px-5 py-3 rounded-xl font-bold text-sm transition">
+              Seguir editando
+            </button>
+          </div>
+        ) : pasoActual === null ? (
+          <div className="text-center space-y-4 py-2">
+            <p className="text-sm font-bold" style={{ color: t.textDark }}>¡Ya casi! Solo faltan los datos de tu invitación.</p>
+            <p className="text-[12px]" style={{ opacity: 0.85 }}>
+              Te voy a preguntar una cosa a la vez. Puedes omitir lo que no tengas a la mano y volver a este mismo link cuando quieras.
+            </p>
+            <p className="text-[11px] rounded-lg px-2.5 py-2 text-left" style={{ background: `${t.colors.accent}14`, border: `1px solid ${t.colors.border}`, color: t.textDark }}>
+              💡 Cada sección trae un interruptor <span className="font-bold">Incluida / No incluida</span>. Todas las que vas a ver vienen en lo que compraste — si alguna no te interesa, apágala y tu invitación final no la va a mostrar.
+            </p>
+            <button type="button" onClick={() => irAPaso(1)} className="intake-btn-accent w-full py-3 rounded-xl font-bold text-sm transition">
+              Empezar
+            </button>
+          </div>
+        ) : (
+          <div>
+            <div className="mb-5">
+              <div className="flex justify-between text-[11px] font-bold mb-1.5" style={{ color: t.textDark, opacity: 0.85 }}>
+                <span>Paso {pasoIdx} de {totalPasos}</span>
+              </div>
+              <div className="h-1.5 rounded-full overflow-hidden" style={{ background: t.colors.border }}>
+                <div className="h-full rounded-full transition-all duration-300" style={{ width: `${(pasoIdx / totalPasos) * 100}%`, background: t.colors.accent }} />
+              </div>
+            </div>
+
+            <h2 className="intake-heading text-xl font-bold mb-4">{TITULO_PASO_INTAKE[pasoActual]}</h2>
+
+            {contenidoPaso(pasoActual)}
+
+            <div className="flex gap-2 mt-6">
+              <button type="button" onClick={() => irAPaso(pasoIdx - 1)} className="intake-btn-ghost px-4 py-3 rounded-xl font-bold text-sm transition">
+                ← Atrás
+              </button>
+              {esOpcional && (
+                <button type="button" onClick={() => irAPaso(pasoIdx + 1)} className="intake-btn-ghost px-4 py-3 rounded-xl font-bold text-sm transition">
+                  Omitir
+                </button>
+              )}
+              {pasoActual === "resumen" ? (
+                <button type="button" onClick={handleEnviar} disabled={enviando || !!subiendoFoto} className="intake-btn-accent flex-1 py-3 rounded-xl font-bold text-sm transition">
+                  {enviando ? "Guardando..." : "Guardar mis datos"}
+                </button>
+              ) : (
+                <button type="button" onClick={() => irAPaso(pasoIdx + 1)} disabled={!puedeAvanzar || !!subiendoFoto} className="intake-btn-accent flex-1 py-3 rounded-xl font-bold text-sm transition">
+                  Continuar →
+                </button>
+              )}
+            </div>
           </div>
         )}
+      </div>
 
+      {hayBloquesSeguimiento && (
+        <div
+          className="max-w-xl mx-auto rounded-3xl p-6 mt-6"
+          style={{ background: t.colors.light, border: `1px solid ${t.colors.border}`, boxShadow: "0 25px 50px rgba(0,0,0,0.18)", fontFamily: `'${t.fontBody}', sans-serif`, color: t.textDark }}
+        >
         {pedidoInfo && (pedidoInfo.estado || pedidoInfo.precioTotal) && (() => {
           const estatusLabel = ESTATUS_PEDIDO.find(e => e.id === (pedidoInfo.estado || "cotizacion"))?.label || "🗨️ Cotización";
           const falta = pedidoInfo.precioTotal != null ? pedidoInfo.precioTotal - (pedidoInfo.precioPagado || 0) : null;
@@ -2910,219 +3355,8 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
           );
         })()}
 
-        <div className="space-y-5">
-          <div>
-            <label className={labelClass}>Fecha y hora del evento</label>
-            <input type="datetime-local" value={form.fecha} onChange={(e) => actualizar("fecha", e.target.value)} className={inputClass} />
-          </div>
-
-          {seccionDisponible("mensaje") && (
-            <div className={dividerClass}>
-              <div className="flex items-center justify-between mb-2">
-                <label className={labelClass + " mb-0"}>Mensaje de bienvenida</label>
-                <IntakeSeccionToggle activa={seccionActivaParaCliente("mensaje")} onToggle={() => toggleSeccionCliente("mensaje")} colorAcento={t.colors.accent} />
-              </div>
-              {seccionActivaParaCliente("mensaje") && (
-                <textarea value={form.mensajeBienvenida} onChange={(e) => actualizar("mensajeBienvenida", e.target.value)} rows={2} placeholder="Ej. Hay momentos que son inolvidables..." className={inputClass + " resize-none"} />
-              )}
-            </div>
-          )}
-
-          {seccionDisponible("ceremonia") && (
-            <div className={dividerClass}>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className={tituloSeccionClass}>Ceremonia</h3>
-                <IntakeSeccionToggle activa={seccionActivaParaCliente("ceremonia")} onToggle={() => toggleSeccionCliente("ceremonia")} colorAcento={t.colors.accent} />
-              </div>
-              {seccionActivaParaCliente("ceremonia") && (
-                <div className="space-y-2">
-                  <input type="text" value={form.ceremoniaLugar} onChange={(e) => actualizar("ceremoniaLugar", e.target.value)} placeholder="Lugar" className={inputClass} />
-                  <input type="time" value={form.ceremoniaHora} onChange={(e) => actualizar("ceremoniaHora", e.target.value)} className={inputClass} />
-                  <input type="text" value={form.ceremoniaDireccion} onChange={(e) => actualizar("ceremoniaDireccion", e.target.value)} placeholder="Dirección" className={inputClass} />
-                  <input type="text" value={form.ceremoniaMaps} onChange={(e) => actualizar("ceremoniaMaps", e.target.value)} placeholder="Link de Google Maps (opcional)" className={inputClass} />
-                </div>
-              )}
-            </div>
-          )}
-
-          {seccionDisponible("recepcion") && (
-            <div className={dividerClass}>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className={tituloSeccionClass}>Recepción</h3>
-                <IntakeSeccionToggle activa={seccionActivaParaCliente("recepcion")} onToggle={() => toggleSeccionCliente("recepcion")} colorAcento={t.colors.accent} />
-              </div>
-              {seccionActivaParaCliente("recepcion") && (
-                <div className="space-y-2">
-                  <input type="text" value={form.recepcionLugar} onChange={(e) => actualizar("recepcionLugar", e.target.value)} placeholder="Lugar" className={inputClass} />
-                  <input type="time" value={form.recepcionHora} onChange={(e) => actualizar("recepcionHora", e.target.value)} className={inputClass} />
-                  <input type="text" value={form.recepcionDireccion} onChange={(e) => actualizar("recepcionDireccion", e.target.value)} placeholder="Dirección" className={inputClass} />
-                  <input type="text" value={form.recepcionMaps} onChange={(e) => actualizar("recepcionMaps", e.target.value)} placeholder="Link de Google Maps (opcional)" className={inputClass} />
-                </div>
-              )}
-            </div>
-          )}
-
-          {seccionDisponible("itinerario") && (
-            <div className={dividerClass}>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className={tituloSeccionClass}>Itinerario</h3>
-                <div className="flex items-center gap-2">
-                  {seccionActivaParaCliente("itinerario") && (
-                    <button type="button" onClick={agregarItinerario} className="intake-link-accent text-[10px] font-bold">+ Agregar</button>
-                  )}
-                  <IntakeSeccionToggle activa={seccionActivaParaCliente("itinerario")} onToggle={() => toggleSeccionCliente("itinerario")} colorAcento={t.colors.accent} />
-                </div>
-              </div>
-              {seccionActivaParaCliente("itinerario") && (
-                <div className="space-y-2">
-                  {form.itinerario.map((item, i) => (
-                    <div key={i} className="flex gap-2">
-                      <input type="time" value={item.hora} onChange={(e) => actualizarItinerario(i, "hora", e.target.value)} className={inputClass + " w-28"} />
-                      <input type="text" value={item.evento} onChange={(e) => actualizarItinerario(i, "evento", e.target.value)} placeholder="Ej. Cena de gala" className={inputClass} />
-                      <button type="button" onClick={() => quitarItinerario(i)} className="text-rose-500 px-2">✕</button>
-                    </div>
-                  ))}
-                  {form.itinerario.length === 0 && <p className="text-[11px]" style={{ opacity: 0.6 }}>Sin actividades todavía.</p>}
-                </div>
-              )}
-            </div>
-          )}
-
-          {seccionDisponible("vestimenta") && (
-            <div className={dividerClass}>
-              <div className="flex items-center justify-between mb-2">
-                <label className={labelClass + " mb-0"}>Código de vestimenta</label>
-                <IntakeSeccionToggle activa={seccionActivaParaCliente("vestimenta")} onToggle={() => toggleSeccionCliente("vestimenta")} colorAcento={t.colors.accent} />
-              </div>
-              {seccionActivaParaCliente("vestimenta") && (
-                <input type="text" value={form.dressCode} onChange={(e) => actualizar("dressCode", e.target.value)} placeholder="Ej. Formal / Etiqueta" className={inputClass} />
-              )}
-            </div>
-          )}
-
-          {seccionDisponible("familia") && (
-            <div className={dividerClass}>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className={tituloSeccionClass}>Padres y Padrinos</h3>
-                <IntakeSeccionToggle activa={seccionActivaParaCliente("familia")} onToggle={() => toggleSeccionCliente("familia")} colorAcento={t.colors.accent} />
-              </div>
-              {seccionActivaParaCliente("familia") && (
-                <>
-                  <p className="text-[10px] font-bold uppercase tracking-wide mb-1.5" style={{ opacity: 0.6 }}>Padres</p>
-                  <div className="space-y-2 mb-4">
-                    <input type="text" value={form.padres[0] || ""} onChange={(e) => actualizar("padres", [e.target.value, form.padres[1] || ""])} placeholder="Nombre del papá" className={inputClass} />
-                    <input type="text" value={form.padres[1] || ""} onChange={(e) => actualizar("padres", [form.padres[0] || "", e.target.value])} placeholder="Nombre de la mamá" className={inputClass} />
-                  </div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <p className="text-[10px] font-bold uppercase tracking-wide" style={{ opacity: 0.6 }}>Padrinos</p>
-                    <button type="button" onClick={agregarPadrino} className="intake-link-accent text-[10px] font-bold">+ Agregar</button>
-                  </div>
-                  <div className="space-y-2">
-                    {form.padrinos.map((p, i) => (
-                      <div key={i} className="flex gap-2">
-                        <input type="text" value={p} onChange={(e) => actualizarPadrino(i, e.target.value)} placeholder="Nombre del padrino/madrina" className={inputClass} />
-                        <button type="button" onClick={() => quitarPadrino(i)} className="text-rose-500 px-2">✕</button>
-                      </div>
-                    ))}
-                    {form.padrinos.length === 0 && <p className="text-[11px]" style={{ opacity: 0.6 }}>Sin padrinos todavía.</p>}
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-
-          {seccionDisponible("regalos") && (
-            <div className={dividerClass}>
-              <div className="flex items-center justify-between mb-2">
-                <h3 className={tituloSeccionClass}>Mesa de Regalos</h3>
-                <IntakeSeccionToggle activa={seccionActivaParaCliente("regalos")} onToggle={() => toggleSeccionCliente("regalos")} colorAcento={t.colors.accent} />
-              </div>
-              {seccionActivaParaCliente("regalos") && (
-                <>
-                  <label className={labelClass}>Mesa de regalos</label>
-                  <textarea value={form.mesaRegalos} onChange={(e) => actualizar("mesaRegalos", e.target.value)} rows={2} placeholder="Ej. Liverpool No. Evento 12345" className={inputClass + " resize-none mb-3"} />
-                  <label className={labelClass}>Datos bancarios (opcional)</label>
-                  <textarea value={form.datosBancarios} onChange={(e) => actualizar("datosBancarios", e.target.value)} rows={2} placeholder="Banco, CLABE, beneficiario..." className={inputClass + " resize-none"} />
-                </>
-              )}
-            </div>
-          )}
-
-          <div className={dividerClass + " grid grid-cols-2 gap-3"}>
-            {seccionDisponible("hashtag") && (
-              <div>
-                <label className={labelClass}>Hashtag (opcional)</label>
-                <input type="text" value={form.hashtag} onChange={(e) => actualizar("hashtag", e.target.value)} placeholder="#MisXV" className={inputClass} />
-              </div>
-            )}
-            <div>
-              <label className={labelClass}>Link de tu canción (opcional)</label>
-              <input type="text" value={form.cancion} onChange={(e) => actualizar("cancion", e.target.value)} placeholder="https://..." className={inputClass} />
-            </div>
-          </div>
-
-          <div className={dividerClass}>
-            <h3 className={tituloSeccionClass + " mb-2"}>Fotos</h3>
-            <label className={labelClass}>Foto de portada</label>
-            {form.fotoPortada && (
-              <img src={form.fotoPortada} alt="Portada" className="w-full h-40 object-cover rounded-lg mb-2" style={{ border: `1px solid ${t.colors.border}` }} referrerPolicy="no-referrer" />
-            )}
-            <label className="intake-dropzone flex items-center justify-center gap-2 p-3 rounded-lg cursor-pointer transition mb-4">
-              <span className="text-xs font-bold">{subiendoFoto === "portada" ? "Subiendo..." : "Subir foto de portada"}</span>
-              <input type="file" accept="image/*" className="hidden" onChange={handleSubirPortada} disabled={!!subiendoFoto} />
-            </label>
-
-            <label className={labelClass}>Galería ({form.fotos.length}/{maxFotos})</label>
-            {form.fotos.length > 0 && (
-              <div className="grid grid-cols-3 gap-2 mb-2">
-                {form.fotos.map((url, i) => (
-                  <div key={i} className="relative aspect-square rounded-lg overflow-hidden" style={{ border: `1px solid ${t.colors.border}` }}>
-                    <img src={url} alt={`Foto ${i + 1}`} className="w-full h-full object-cover" referrerPolicy="no-referrer" />
-                    <button
-                      type="button"
-                      onClick={() => actualizar("fotos", form.fotos.filter((_, idx) => idx !== i))}
-                      className="absolute top-1 right-1 w-5 h-5 bg-black/60 text-white rounded-full text-[10px] flex items-center justify-center"
-                    >✕</button>
-                  </div>
-                ))}
-              </div>
-            )}
-            {form.fotos.length < maxFotos && (
-              <label className="intake-dropzone flex items-center justify-center gap-2 p-3 rounded-lg cursor-pointer transition">
-                <span className="text-xs font-bold">{subiendoFoto === "galeria" ? "Subiendo..." : `Subir fotos (hasta ${maxFotos})`}</span>
-                <input type="file" accept="image/*" multiple className="hidden" onChange={handleSubirGaleria} disabled={!!subiendoFoto} />
-              </label>
-            )}
-          </div>
         </div>
-
-        <button
-          type="button"
-          onClick={handleEnviar}
-          disabled={enviando || !!subiendoFoto}
-          className="intake-btn-accent w-full mt-6 py-3 rounded-xl font-bold text-sm transition"
-        >
-          {enviando ? "Guardando..." : "Guardar mi información"}
-        </button>
-      </div>
-
-      {/* Barra fija de guardar en celular (2026-11-22) -- mismo `handleEnviar` que el botón de
-          arriba, para no bajar 4-5 pantallas de scroll solo para guardar. El padding inferior
-          del contenedor raíz (`pb-28 sm:pb-6`) ya deja el espacio equivalente para que esta
-          barra nunca tape el último campo. Solo visible en anchos de celular (`sm:hidden`). */}
-      <div
-        className="fixed bottom-0 left-0 right-0 p-3 sm:hidden z-40"
-        style={{ background: t.colors.light, borderTop: `1px solid ${t.colors.border}`, boxShadow: "0 -8px 24px rgba(0,0,0,0.15)" }}
-      >
-        <button
-          type="button"
-          onClick={handleEnviar}
-          disabled={enviando || !!subiendoFoto}
-          className="intake-btn-accent w-full py-3 rounded-xl font-bold text-sm transition"
-        >
-          {enviando ? "Guardando..." : "Guardar mi información"}
-        </button>
-      </div>
+      )}
     </div>
   );
 }
