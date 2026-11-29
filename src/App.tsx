@@ -5107,6 +5107,9 @@ export default function App() {
   const [nuevoClienteNombre, setNuevoClienteNombre] = useState("");
   const [nuevoClienteTelefono, setNuevoClienteTelefono] = useState("52");
   const [nuevoClientePaquete, setNuevoClientePaquete] = useState<"basico" | "premium" | "deluxe">("basico");
+  // Evento elegido en el modal (2026-11-29): los botones de "¿Qué evento es?" solo SELECCIONAN;
+  // la invitación se crea con "Crear y empezar a editar". Default: la entrada "xv".
+  const [nuevoClienteEvento, setNuevoClienteEvento] = useState<typeof BOTONES_NUEVA_EVENTO[number]>(BOTONES_NUEVA_EVENTO[0]);
   const [creandoNuevoCliente, setCreandoNuevoCliente] = useState(false);
   const [cargandoConfirmaciones, setCargandoConfirmaciones] = useState(false);
 
@@ -6435,6 +6438,7 @@ export default function App() {
       setNuevoClienteNombre("");
       setNuevoClienteTelefono("52");
       setNuevoClientePaquete("basico");
+      setNuevoClienteEvento(BOTONES_NUEVA_EVENTO[0]);
     } catch (err: any) {
       mostrarToast("Error al crear cliente: " + err.message, "error");
     } finally {
@@ -12902,7 +12906,7 @@ export default function App() {
 
             <div className="mt-4">
               <label className="block text-xs font-semibold text-slate-700 mb-1">
-                ¿Qué evento es? <span className="font-normal text-slate-500">— crea la invitación ya con su tipo de evento, su set de fotos y su primer fondo listos</span>
+                ¿Qué evento es? <span className="font-normal text-slate-500">— elige el evento aquí; al crear, la invitación nace con su set de fotos y su primer fondo listos</span>
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {BOTONES_NUEVA_EVENTO.map((b) => (
@@ -12910,8 +12914,8 @@ export default function App() {
                     key={b.clave}
                     type="button"
                     disabled={creandoNuevoCliente}
-                    onClick={() => handleCrearNuevoCliente(b.tipo, b.grupo)}
-                    className="p-2 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300 disabled:opacity-50 text-left text-xs font-bold text-slate-800 transition cursor-pointer"
+                    onClick={() => setNuevoClienteEvento(b)}
+                    className={`p-2 rounded-lg border text-left text-xs font-bold text-slate-800 transition cursor-pointer disabled:opacity-50 ${nuevoClienteEvento.clave === b.clave ? "border-indigo-600 bg-indigo-50/70" : "border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-300"}`}
                   >
                     {b.emoji} {b.etiqueta}
                   </button>
@@ -12929,7 +12933,7 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => handleCrearNuevoCliente()}
+                onClick={() => handleCrearNuevoCliente(nuevoClienteEvento.tipo, nuevoClienteEvento.grupo)}
                 disabled={creandoNuevoCliente}
                 className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-xs font-bold rounded-lg transition cursor-pointer"
               >
