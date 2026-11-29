@@ -187,10 +187,332 @@ export const TEXTOS_POR_EVENTO: Record<TipoEvento, TextosEvento> = {
   }
 };
 
+// ---------------------------------------------------------------------------
+// IDIOMA DE LA INVITACIÓN (2026-11-29) -- "es" (default, y cualquier invitación guardada antes
+// de este campo) o "en". Solo cambian los textos FIJOS que pone el sistema (títulos de sección,
+// cuenta regresiva, RSVP, botones, fecha, pase) y los textos por tipo de evento de abajo. El
+// contenido que escribe la clienta (nombre, mensaje, itinerario, etc.) NUNCA se traduce: sale tal
+// cual lo escribió. Los valores de "es" son EXACTAMENTE los literales que ya existían en el
+// generador, así que una invitación en español genera el mismo HTML de siempre.
+export type IdiomaInvitacion = "es" | "en";
+export const idiomaDe = (valor: InvitacionDatos["idioma"] | undefined | null): IdiomaInvitacion =>
+  valor === "en" ? "en" : "es";
+
+// Equivalente en inglés de TEXTOS_POR_EVENTO (mismas claves, mismo significado).
+export const TEXTOS_POR_EVENTO_EN: Record<TipoEvento, TextosEvento> = {
+  xv: {
+    tituloSobre: "My Sweet Fifteen!",
+    marcaAgua: "XV",
+    selloCortina: "Sweet Fifteen Gala",
+    encabezadoCortina: "Official Gala Pass",
+    tarjetaLinea1: "You are cordially invited to the",
+    tarjetaLinea2: "Sweet Fifteen of",
+    orlaPortada: "My Sweet Fifteen",
+    bienvenidaPortada: "Welcome to my special celebration!",
+    pastillaPortada: "⚜️ 15 Springs ⚜️",
+    tituloMensaje: "With Gratitude",
+    padresBendicion: "With the Blessing of My Parents",
+    padrinosTexto: "And of my beloved Godparents",
+    prefijoTitulo: "Sweet Fifteen of",
+    detalleCalendario: "I look forward to celebrating my Sweet Fifteen with you! Bring your digital invitation.",
+    fraseConfirmacion: "for the Sweet Fifteen of"
+  },
+  boda: {
+    tituloSobre: "We're Getting Married!",
+    marcaAgua: "💍",
+    selloCortina: "Our Wedding",
+    encabezadoCortina: "We're Getting Married!",
+    tarjetaLinea1: "You are cordially invited to the",
+    tarjetaLinea2: "Wedding of",
+    orlaPortada: "Our Wedding",
+    bienvenidaPortada: "Welcome to our celebration!",
+    pastillaPortada: "💍 We're Getting Married! 💍",
+    tituloMensaje: "Our Gratitude",
+    padresBendicion: "With the Blessing of Our Parents",
+    padrinosTexto: "And of our beloved Godparents",
+    prefijoTitulo: "Wedding of",
+    detalleCalendario: "We look forward to celebrating our wedding with you! Bring your digital invitation.",
+    fraseConfirmacion: "to the wedding of"
+  },
+  cumpleanos: {
+    tituloSobre: "My Birthday!",
+    marcaAgua: "🎂",
+    selloCortina: "My Birthday",
+    encabezadoCortina: "My Birthday!",
+    tarjetaLinea1: "You are cordially invited to",
+    tarjetaLinea2: "My Birthday",
+    orlaPortada: "My Birthday",
+    bienvenidaPortada: "Welcome to my special celebration!",
+    pastillaPortada: "🎂 Let's Celebrate! 🎂",
+    tituloMensaje: "With Gratitude",
+    padresBendicion: "With the Blessing of My Parents",
+    padrinosTexto: "And of my beloved Godparents",
+    prefijoTitulo: "Birthday of",
+    detalleCalendario: "I look forward to celebrating my birthday with you! Bring your digital invitation.",
+    fraseConfirmacion: "to the birthday of"
+  },
+  bautizo: {
+    tituloSobre: "My Baptism!",
+    marcaAgua: "🕊️",
+    selloCortina: "My Baptism",
+    encabezadoCortina: "My Baptism!",
+    tarjetaLinea1: "You are cordially invited to the",
+    tarjetaLinea2: "Baptism of",
+    orlaPortada: "My Baptism",
+    bienvenidaPortada: "Welcome to this very special celebration!",
+    pastillaPortada: "🕊️ My Baptism! 🕊️",
+    tituloMensaje: "Our Gratitude",
+    padresBendicion: "With the Blessing of My Parents",
+    padrinosTexto: "And of my beloved Godparents",
+    prefijoTitulo: "Baptism of",
+    detalleCalendario: "We look forward to celebrating our baby's baptism with you! Bring your digital invitation.",
+    fraseConfirmacion: "to the baptism of"
+  },
+  "primera-comunion": {
+    tituloSobre: "My First Communion!",
+    marcaAgua: "🕊️",
+    selloCortina: "My First Communion",
+    encabezadoCortina: "My First Communion!",
+    tarjetaLinea1: "You are cordially invited to my",
+    tarjetaLinea2: "First Communion",
+    orlaPortada: "My First Communion",
+    bienvenidaPortada: "Welcome to my special celebration!",
+    pastillaPortada: "🕊️ My First Communion! 🕊️",
+    tituloMensaje: "With Gratitude",
+    padresBendicion: "With the Blessing of My Parents",
+    padrinosTexto: "And of my beloved Godparents",
+    prefijoTitulo: "First Communion of",
+    detalleCalendario: "I look forward to celebrating my First Communion with you! Bring your digital invitation.",
+    fraseConfirmacion: "to the First Communion of"
+  },
+  graduacion: {
+    tituloSobre: "My Graduation!",
+    marcaAgua: "🎓",
+    selloCortina: "My Graduation",
+    encabezadoCortina: "My Graduation!",
+    tarjetaLinea1: "You are cordially invited to my",
+    tarjetaLinea2: "Graduation",
+    orlaPortada: "My Graduation",
+    bienvenidaPortada: "Welcome to my special celebration!",
+    pastillaPortada: "🎓 I Did It! 🎓",
+    tituloMensaje: "With Gratitude",
+    padresBendicion: "With the Blessing of My Parents",
+    padrinosTexto: "And of my beloved Godparents",
+    prefijoTitulo: "Graduation of",
+    detalleCalendario: "I look forward to celebrating my graduation with you! Bring your digital invitation.",
+    fraseConfirmacion: "to the graduation of"
+  },
+  "baby-shower": {
+    tituloSobre: "My Baby Shower!",
+    marcaAgua: "👶",
+    selloCortina: "My Baby Shower",
+    encabezadoCortina: "My Baby Shower!",
+    tarjetaLinea1: "You are cordially invited to the",
+    tarjetaLinea2: "Baby Shower for",
+    orlaPortada: "My Baby Shower",
+    bienvenidaPortada: "Welcome to this very special celebration!",
+    pastillaPortada: "👶 Almost Here! 👶",
+    tituloMensaje: "Our Gratitude",
+    padresBendicion: "The Expecting Parents",
+    padrinosTexto: "And of our beloved Godparents",
+    prefijoTitulo: "Baby Shower for",
+    detalleCalendario: "We look forward to celebrating our baby shower with you! Bring your digital invitation.",
+    fraseConfirmacion: "to the baby shower of"
+  },
+  aniversario: {
+    tituloSobre: "Our Anniversary!",
+    marcaAgua: "💍",
+    selloCortina: "Our Anniversary",
+    encabezadoCortina: "Our Anniversary!",
+    tarjetaLinea1: "You are cordially invited to our",
+    tarjetaLinea2: "Anniversary",
+    orlaPortada: "Our Anniversary",
+    bienvenidaPortada: "Welcome to our celebration!",
+    pastillaPortada: "💍 Our Anniversary! 💍",
+    tituloMensaje: "Our Gratitude",
+    padresBendicion: "With the Blessing of Our Parents",
+    padrinosTexto: "And of our beloved Godparents",
+    prefijoTitulo: "Anniversary of",
+    detalleCalendario: "We look forward to celebrating our anniversary with you! Bring your digital invitation.",
+    fraseConfirmacion: "to the anniversary of"
+  }
+};
+
+// Textos FIJOS del sistema (no los escribe la clienta). "es" = los literales originales del
+// generador, tal cual; "en" = su equivalente. Se usan en generarHTMLFinal vía `tf`.
+export interface TextosFijos {
+  tieneInvitacion: string; tocaSello: string; puertasGala: string; tocaPuertas: string;
+  tocaParaAbrir: string; etiquetaPara: string; cierreFrase: string; cierreFooter: string;
+  soloFaltan: string; dias: string; hrs: string; min: string; seg: string;
+  diasTexto: string; hrsTexto: string; minTexto: string; segTexto: string;
+  verMapa: string; ceremoniaTitulo: string; ceremoniaSub: string; lugar: string; hora: string;
+  direccion: string; recepcionTitulo: string; recepcionSub: string; salon: string;
+  itinerarioCronograma: string; itinerarioTitulo: string; itinerarioSub: string;
+  vestimentaTitulo: string; vestimentaSub: string; coloresSugeridos: string;
+  regalosTitulo: string; regalosSub: string; regalosTexto: string; mesaRegalosLbl: string;
+  transferenciaLbl: string; copiarBancarios: string; bancariosCopiados: string;
+  galeriaTitulo: string; albumTitulo: string; galeriaSub: string; deslizar: string;
+  hashtagTitulo: string; hashtagTexto: string; calendarioTitulo: string; calendarioSub: string;
+  calendarioBtn: string; pasesTitulo: string; pasesSub: string; paseTarjeta: string;
+  pasesReservados: string; mesaLbl: string; presentaPase: string; qrAlt: string;
+  muestraQr: string; sinPase: string; rsvpTitulo: string; rsvpSub: string; rsvpTexto: string;
+  rsvpNombrePh: string; rsvpPersonasPh: string; rsvpSi: string; rsvpNo: string; rsvpBoton: string;
+  rsvpAlertNombre: string; rsvpTxtSi: string; rsvpTxtNo: string; rsvpPasesMsg: string;
+  rsvpHola: string; rsvpSaludoFin: string; rsvpEstado: string; rsvpCierre: string;
+  diasSemana: string[]; meses: string[];
+}
+
+export const TEXTOS_FIJOS: Record<IdiomaInvitacion, TextosFijos> = {
+  es: {
+    tieneInvitacion: "Tienes una invitación exclusiva",
+    tocaSello: "Toca el sello para descorrer el telón 🎭",
+    puertasGala: "Puertas de Gala",
+    tocaPuertas: "Toca las puertas para entrar 🚪",
+    tocaParaAbrir: "TOCA PARA ABRIR",
+    etiquetaPara: "PARA",
+    cierreFrase: "¡Te espero para celebrar de mi soñado día!",
+    cierreFooter: "INVITACIÓN DIGITAL PRIVADA • EXCLUSIVA",
+    soloFaltan: "Solo Faltan",
+    dias: "Días", hrs: "Hrs", min: "Min", seg: "Seg",
+    diasTexto: "días", hrsTexto: "hrs", minTexto: "min", segTexto: "seg",
+    verMapa: "Ver mapa de ubicación",
+    ceremoniaTitulo: "Ceremonia Religiosa",
+    ceremoniaSub: "Acción de Gracias",
+    lugar: "Lugar", hora: "Hora", direccion: "Dirección",
+    recepcionTitulo: "Gran Banquete",
+    recepcionSub: "Recepción & Fiesta",
+    salon: "Salón",
+    itinerarioCronograma: "Cronograma del Día",
+    itinerarioTitulo: "Nuestro Itinerario",
+    itinerarioSub: "Para no perderte de nada",
+    vestimentaTitulo: "Código de Vestimenta",
+    vestimentaSub: "Dress Code",
+    coloresSugeridos: "Colores sugeridos e inspiración",
+    regalosTitulo: "Caja de Regalos",
+    regalosSub: "Muestras de Afecto",
+    regalosTexto: "El obsequio más grande es tu presencia en este día tan especial, pero si deseas hacerme un detalle, te dejo mis opciones disponibles:",
+    mesaRegalosLbl: "🎁 Mesa de Regalos",
+    transferenciaLbl: "💳 Transferencia Bancaria",
+    copiarBancarios: "Copiar Datos Bancarios",
+    bancariosCopiados: "¡Datos bancarios copiados correctamente en tu portapapeles! ⚜️",
+    galeriaTitulo: "Recuerdos Inolvidables",
+    albumTitulo: "Mi Álbum de Fotos",
+    galeriaSub: "✨ Capturando momentos especiales ✨",
+    deslizar: "deslizar →",
+    hashtagTitulo: "¡Comparte tus capturas!",
+    hashtagTexto: "Etiqueta mis historias usando mi hashtag oficial:",
+    calendarioTitulo: "¿Deseas reservarlo?",
+    calendarioSub: "Agenda el evento",
+    calendarioBtn: "Agregar a Google Calendar",
+    pasesTitulo: "Pases de Entrada",
+    pasesSub: "Acceso Exclusivo",
+    paseTarjeta: "Pase de Invitación",
+    pasesReservados: "Pases Reservados",
+    mesaLbl: "Mesa",
+    presentaPase: "Presenta esta invitación digital para tu ingreso",
+    qrAlt: "Código QR de acceso",
+    muestraQr: "Muestra este código QR en la entrada",
+    sinPase: "Esta invitación no tiene un pase asignado. Contacta a los anfitriones para más información.",
+    rsvpTitulo: "Confirmación de Asistencia",
+    rsvpSub: "Tu lugar es especial para nosotros",
+    rsvpTexto: "Por favor, envíanos tu confirmación de asistencia lo antes posible. Tus datos nos ayudarán a preparar el mejor evento:",
+    rsvpNombrePh: "Nombre completo o Familia...",
+    rsvpPersonasPh: "Número de personas...",
+    rsvpSi: "✅ Sí, asistiré con gusto",
+    rsvpNo: "❌ Lamentablemente no podré asistir",
+    rsvpBoton: "Confirmar por WhatsApp",
+    rsvpAlertNombre: "Por favor ingresa tu nombre para proceder con la confirmación de asistencia.",
+    rsvpTxtSi: "¡CONFIRMO con agrado mi asistencia!",
+    rsvpTxtNo: "Lamentablemente NO podré asistir en esta ocasión.",
+    rsvpPasesMsg: "🎟️ Pases que confirmo:",
+    rsvpHola: "¡Hola ",
+    rsvpSaludoFin: "! 👋\\nA través de tu invitación digital te confirmo lo siguiente:\\n\\n👤 Invitado: ",
+    rsvpEstado: "💌 Estado: ",
+    rsvpCierre: "\\n\\n¡Muchas gracias por la invitación! ✨",
+    diasSemana: ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"],
+    meses: ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"]
+  },
+  en: {
+    tieneInvitacion: "You have an exclusive invitation",
+    tocaSello: "Tap the seal to open the curtain 🎭",
+    puertasGala: "Gala Doors",
+    tocaPuertas: "Tap the doors to enter 🚪",
+    tocaParaAbrir: "TAP TO OPEN",
+    etiquetaPara: "TO",
+    cierreFrase: "We can't wait to celebrate with you!",
+    cierreFooter: "PRIVATE DIGITAL INVITATION • EXCLUSIVE",
+    soloFaltan: "Countdown",
+    dias: "Days", hrs: "Hrs", min: "Min", seg: "Sec",
+    diasTexto: "days", hrsTexto: "hrs", minTexto: "min", segTexto: "sec",
+    verMapa: "View on map",
+    ceremoniaTitulo: "Ceremony",
+    ceremoniaSub: "Thanksgiving",
+    lugar: "Venue", hora: "Time", direccion: "Address",
+    recepcionTitulo: "Grand Reception",
+    recepcionSub: "Reception & Party",
+    salon: "Hall",
+    itinerarioCronograma: "Schedule of the Day",
+    itinerarioTitulo: "Our Itinerary",
+    itinerarioSub: "So you don't miss a thing",
+    vestimentaTitulo: "Dress Code",
+    vestimentaSub: "Attire",
+    coloresSugeridos: "Suggested colors & inspiration",
+    regalosTitulo: "Gift Box",
+    regalosSub: "Tokens of Love",
+    regalosTexto: "The greatest gift is your presence on this special day, but if you'd like to give a little something, here are my options:",
+    mesaRegalosLbl: "🎁 Gift Registry",
+    transferenciaLbl: "💳 Bank Transfer",
+    copiarBancarios: "Copy Bank Details",
+    bancariosCopiados: "Bank details copied to your clipboard! ⚜️",
+    galeriaTitulo: "Unforgettable Memories",
+    albumTitulo: "My Photo Album",
+    galeriaSub: "✨ Capturing special moments ✨",
+    deslizar: "swipe →",
+    hashtagTitulo: "Share your snaps!",
+    hashtagTexto: "Tag your stories with our official hashtag:",
+    calendarioTitulo: "Save the date?",
+    calendarioSub: "Add it to your calendar",
+    calendarioBtn: "Add to Google Calendar",
+    pasesTitulo: "Entry Passes",
+    pasesSub: "Exclusive Access",
+    paseTarjeta: "Invitation Pass",
+    pasesReservados: "Reserved Passes",
+    mesaLbl: "Table",
+    presentaPase: "Show this digital invitation to enter",
+    qrAlt: "Access QR code",
+    muestraQr: "Show this QR code at the entrance",
+    sinPase: "This invitation has no pass assigned. Please contact the hosts for more information.",
+    rsvpTitulo: "Confirm Attendance",
+    rsvpSub: "Your presence means a lot to us",
+    rsvpTexto: "Please let us know whether you can join us as soon as possible. Your details will help us prepare the best event:",
+    rsvpNombrePh: "Full name or family...",
+    rsvpPersonasPh: "Number of guests...",
+    rsvpSi: "✅ Yes, I'll be there with pleasure",
+    rsvpNo: "❌ Sorry, I won't be able to attend",
+    rsvpBoton: "Confirm via WhatsApp",
+    rsvpAlertNombre: "Please enter your name to confirm your attendance.",
+    rsvpTxtSi: "I'm happy to CONFIRM my attendance!",
+    rsvpTxtNo: "Unfortunately I will NOT be able to attend this time.",
+    rsvpPasesMsg: "🎟️ Passes I'm confirming:",
+    rsvpHola: "Hi ",
+    rsvpSaludoFin: "! 👋\\nThrough your digital invitation, I'd like to confirm the following:\\n\\n👤 Guest: ",
+    rsvpEstado: "💌 Status: ",
+    rsvpCierre: "\\n\\nThank you so much for the invitation! ✨",
+    diasSemana: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
+    meses: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
+  }
+};
+
+export const textosFijosDe = (idioma: InvitacionDatos["idioma"] | undefined | null): TextosFijos =>
+  TEXTOS_FIJOS[idiomaDe(idioma)];
+
 // Campo ausente o con un valor desconocido (invitación guardada antes de este campo) = "xv" --
-// el comportamiento de siempre, sin excepción.
-export const textosEventoDe = (tipo: InvitacionDatos["tipoEvento"] | undefined | null): TextosEvento =>
-  TEXTOS_POR_EVENTO[(tipo && TEXTOS_POR_EVENTO[tipo]) ? tipo : "xv"];
+// el comportamiento de siempre, sin excepción. Idioma ausente = "es".
+export const textosEventoDe = (
+  tipo: InvitacionDatos["tipoEvento"] | undefined | null,
+  idioma?: InvitacionDatos["idioma"] | null
+): TextosEvento =>
+  (idiomaDe(idioma) === "en" ? TEXTOS_POR_EVENTO_EN : TEXTOS_POR_EVENTO)[(tipo && TEXTOS_POR_EVENTO[tipo]) ? tipo : "xv"];
 
 // Parámetros exactos de Google Fonts (pesos/itálicas) para cada familia usada por algún tema.
 // Antes se pedían las ~17 familias de TODOS los temas en cada invitación; ahora solo se piden
@@ -413,7 +735,14 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
   // Textos visibles por el invitado según el tipo de evento (2026-11-19) -- ver TEXTOS_POR_EVENTO
   // arriba. Resuelto una sola vez aquí y usado en todos los lugares de este archivo que antes
   // tenían el texto de XV años fijo.
-  const textosEvento = textosEventoDe(datos.tipoEvento);
+  const textosEvento = textosEventoDe(datos.tipoEvento, datos.idioma);
+  // Idioma de la invitación y su juego de textos fijos (2026-11-29) -- ver TEXTOS_FIJOS arriba.
+  const idiomaEfectivo: IdiomaInvitacion = idiomaDe(datos.idioma);
+  const tf = TEXTOS_FIJOS[idiomaEfectivo];
+  // Formato de la fecha de la portada: en inglés "Saturday, June 14"; en español "Sábado 14 de Junio".
+  const lineaFechaPortada = idiomaEfectivo === "en"
+    ? "`${diaNombre}, ${mesNombre} ${diaNum}`"
+    : "`${diaNombre} ${diaNum} de ${mesNombre}`";
   tema = resolverTemaEfectivo(datos, tema);
   // Fondo efectivo de esta invitación (2026-11-22, ver resolverFondoEfectivo abajo): el fondo
   // "listo" de galería elegido para el EVENTO actual manda sobre el fondo subido a mano por
@@ -648,12 +977,12 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
   // el bloque se queda oculto y la apertura se ve exactamente como antes de este cambio.
   const aperturaParaFamiliaHTML = (colorTexto: string) => `
     <div id="apertura-para-familia" class="apertura-para-familia hidden" style="color: ${colorTexto};" onclick="event.stopPropagation()">
-      <p class="apertura-para-etiqueta">PARA</p>
+      <p class="apertura-para-etiqueta">${tf.etiquetaPara}</p>
       <p class="apertura-para-nombre" id="apertura-para-familia-nombre" style="font-family: ${fuenteCursivaTema};"></p>
     </div>`;
   const botonTocaParaAbrirHTML = (onclickFn: string) => `
     <button onclick="${onclickFn}" class="apertura-boton-brillo relative mt-5 px-8 py-3.5 text-white font-serif tracking-[0.2em] text-[11px] uppercase rounded-full shadow-lg cursor-pointer transform hover:scale-105 active:scale-95 transition-all" style="background: ${tema.colors.accent};">
-      TOCA PARA ABRIR
+      ${tf.tocaParaAbrir}
     </button>`;
   // Agregado dentro del <style> propio de cada una de las 6 pantallas (cada branch del if/else
   // de abajo tiene el suyo) -- no se crea un <style> global aparte para no reestructurar el resto.
@@ -833,7 +1162,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
 
     <div class="max-w-md w-full flex flex-col items-center animate-float" onclick="event.stopPropagation()">
       ${aperturaParaFamiliaHTML(tema.colors.accent)}
-      <p class="text-xs uppercase tracking-[0.25em] font-serif mb-2" style="color: ${tema.colors.accent}; font-weight: 600;">💌 Tienes una invitación exclusiva</p>
+      <p class="text-xs uppercase tracking-[0.25em] font-serif mb-2" style="color: ${tema.colors.accent}; font-weight: 600;">💌 ${tf.tieneInvitacion}</p>
 
       <div class="envelope-container" id="sobre-interactivo" onclick="comenzarExperienciaEnvoltura()">
         <div class="envelope-flap"></div>
@@ -1000,7 +1329,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
       <div class="mt-8 px-6">
         <h2 class="text-xs uppercase tracking-[0.3em] font-semibold font-sans mb-2 text-white/90 drop-shadow-md">${textosEvento.encabezadoCortina}</h2>
         <h1 class="font-cursive text-5xl text-white drop-shadow-[0_2px_5px_rgba(0,0,0,0.8)] my-1">${datos.nombre}</h1>
-        <p class="text-[9px] text-gray-300 tracking-widest font-sans uppercase">Toca el sello para descorrer el telón 🎭</p>
+        <p class="text-[9px] text-gray-300 tracking-widest font-sans uppercase">${tf.tocaSello}</p>
         ${botonTocaParaAbrirHTML("comenzarExperienciaCortina()")}
       </div>
     </div>
@@ -1108,9 +1437,9 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
     </div>
 
     <div class="puertas-texto">
-      <h2 class="text-xs uppercase tracking-[0.3em] font-semibold font-sans mb-2" style="color: ${tema.colors.accent};">Puertas de Gala</h2>
+      <h2 class="text-xs uppercase tracking-[0.3em] font-semibold font-sans mb-2" style="color: ${tema.colors.accent};">${tf.puertasGala}</h2>
       <h1 class="font-cursive text-4xl my-1" style="color: white; font-family: ${fuenteCursivaTema};">${datos.nombre}</h1>
-      <p class="text-[10px] text-gray-300 tracking-widest font-sans uppercase mt-2">Toca las puertas para entrar 🚪</p>
+      <p class="text-[10px] text-gray-300 tracking-widest font-sans uppercase mt-2">${tf.tocaPuertas}</p>
       ${botonTocaParaAbrirHTML("comenzarExperienciaPuertas()")}
     </div>
   </div>`;
@@ -1459,61 +1788,61 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
   const cuentaSeccionHTML = !isSectionActive("cuenta") ? "" :
     estiloCuentaEfectivo === "elegante" ? `
     <section data-section="cuenta" class="p-6 text-center bg-transparent">
-      <h3 class="font-serif text-xs uppercase tracking-[0.2em] text-gray-400 mb-4">Solo Faltan</h3>
+      <h3 class="font-serif text-xs uppercase tracking-[0.2em] text-gray-400 mb-4">${tf.soloFaltan}</h3>
       <div class="flex items-start justify-center gap-1.5 max-w-sm mx-auto">
         <div class="flex flex-col items-center">
           <span id="countdown-days" class="heading-text block text-4xl font-bold leading-none">00</span>
-          <span class="text-[9px] text-gray-500 uppercase tracking-wider font-light mt-1.5">Días</span>
+          <span class="text-[9px] text-gray-500 uppercase tracking-wider font-light mt-1.5">${tf.dias}</span>
         </div>
         <span class="heading-text text-3xl leading-none opacity-50">:</span>
         <div class="flex flex-col items-center">
           <span id="countdown-hours" class="heading-text block text-4xl font-bold leading-none">00</span>
-          <span class="text-[9px] text-gray-500 uppercase tracking-wider font-light mt-1.5">Hrs</span>
+          <span class="text-[9px] text-gray-500 uppercase tracking-wider font-light mt-1.5">${tf.hrs}</span>
         </div>
         <span class="heading-text text-3xl leading-none opacity-50">:</span>
         <div class="flex flex-col items-center">
           <span id="countdown-minutes" class="heading-text block text-4xl font-bold leading-none">00</span>
-          <span class="text-[9px] text-gray-500 uppercase tracking-wider font-light mt-1.5">Min</span>
+          <span class="text-[9px] text-gray-500 uppercase tracking-wider font-light mt-1.5">${tf.min}</span>
         </div>
         <span class="heading-text text-3xl leading-none opacity-50">:</span>
         <div class="flex flex-col items-center">
           <span id="countdown-seconds" class="heading-text block text-4xl font-bold leading-none">00</span>
-          <span class="text-[9px] text-gray-500 uppercase tracking-wider font-light mt-1.5">Seg</span>
+          <span class="text-[9px] text-gray-500 uppercase tracking-wider font-light mt-1.5">${tf.seg}</span>
         </div>
       </div>
     </section>
     ` : estiloCuentaEfectivo === "linea" ? `
     <section data-section="cuenta" class="p-6 text-center bg-transparent">
-      <h3 class="font-serif text-xs uppercase tracking-[0.2em] text-gray-400 mb-4">Solo Faltan</h3>
+      <h3 class="font-serif text-xs uppercase tracking-[0.2em] text-gray-400 mb-4">${tf.soloFaltan}</h3>
       <div class="inline-flex items-center gap-2 px-5 py-3 rounded-full mx-auto flex-wrap justify-center" style="background: ${tema.colors.light}66; border: 1px solid ${tema.colors.border}77; backdrop-filter: blur(6px);">
-        <span class="text-xs font-bold" style="color:${tema.colors.accent};"><span id="countdown-days">00</span> días</span>
+        <span class="text-xs font-bold" style="color:${tema.colors.accent};"><span id="countdown-days">00</span> ${tf.diasTexto}</span>
         <span style="color:${tema.colors.border};">·</span>
-        <span class="text-xs font-bold" style="color:${tema.colors.accent};"><span id="countdown-hours">00</span> hrs</span>
+        <span class="text-xs font-bold" style="color:${tema.colors.accent};"><span id="countdown-hours">00</span> ${tf.hrsTexto}</span>
         <span style="color:${tema.colors.border};">·</span>
-        <span class="text-xs font-bold" style="color:${tema.colors.accent};"><span id="countdown-minutes">00</span> min</span>
+        <span class="text-xs font-bold" style="color:${tema.colors.accent};"><span id="countdown-minutes">00</span> ${tf.minTexto}</span>
         <span style="color:${tema.colors.border};">·</span>
-        <span class="text-xs font-bold" style="color:${tema.colors.accent};"><span id="countdown-seconds">00</span> seg</span>
+        <span class="text-xs font-bold" style="color:${tema.colors.accent};"><span id="countdown-seconds">00</span> ${tf.segTexto}</span>
       </div>
     </section>
     ` : `
     <section data-section="cuenta" class="p-6 text-center bg-transparent">
-      <h3 class="font-serif text-xs uppercase tracking-[0.2em] text-gray-400 mb-4">Solo Faltan</h3>
+      <h3 class="font-serif text-xs uppercase tracking-[0.2em] text-gray-400 mb-4">${tf.soloFaltan}</h3>
       <div class="grid grid-cols-4 gap-2 max-w-xs mx-auto">
         <div class="bg-[${tema.colors.light}] p-3 rounded-2xl border border-borderTheme/25">
           <span id="countdown-days" class="block text-2xl font-serif font-bold text-accent">00</span>
-          <span class="text-[10px] text-gray-500 uppercase tracking-wider font-light">Días</span>
+          <span class="text-[10px] text-gray-500 uppercase tracking-wider font-light">${tf.dias}</span>
         </div>
         <div class="bg-[${tema.colors.light}] p-3 rounded-2xl border border-borderTheme/25">
           <span id="countdown-hours" class="block text-2xl font-serif font-bold text-accent">00</span>
-          <span class="text-[10px] text-gray-500 uppercase tracking-wider font-light">Hrs</span>
+          <span class="text-[10px] text-gray-500 uppercase tracking-wider font-light">${tf.hrs}</span>
         </div>
         <div class="bg-[${tema.colors.light}] p-3 rounded-2xl border border-borderTheme/25">
           <span id="countdown-minutes" class="block text-2xl font-serif font-bold text-accent">00</span>
-          <span class="text-[10px] text-gray-500 uppercase tracking-wider font-light">Min</span>
+          <span class="text-[10px] text-gray-500 uppercase tracking-wider font-light">${tf.min}</span>
         </div>
         <div class="bg-[${tema.colors.light}] p-3 rounded-2xl border border-borderTheme/25">
           <span id="countdown-seconds" class="block text-2xl font-serif font-bold text-accent">00</span>
-          <span class="text-[10px] text-gray-500 uppercase tracking-wider font-light">Seg</span>
+          <span class="text-[10px] text-gray-500 uppercase tracking-wider font-light">${tf.seg}</span>
         </div>
       </div>
     </section>
@@ -1543,20 +1872,20 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"></path></svg>
           </span>
         </div>
-        <h3 class="font-serif text-xl text-dark font-semibold">Ceremonia Religiosa</h3>
-        <p class="text-xs text-accent uppercase tracking-widest font-semibold mt-1 mb-4">Acción de Gracias</p>
+        <h3 class="font-serif text-xl text-dark font-semibold">${tf.ceremoniaTitulo}</h3>
+        <p class="text-xs text-accent uppercase tracking-widest font-semibold mt-1 mb-4">${tf.ceremoniaSub}</p>
         
         <div class="space-y-2 border-t border-b border-borderTheme/20 py-4 my-4">
           <div>
-            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">Lugar</span>
+            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">${tf.lugar}</span>
             <span class="text-sm font-semibold text-gray-800">${datos.ceremonia.lugar}</span>
           </div>
           <div>
-            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">Hora</span>
+            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">${tf.hora}</span>
             <span class="text-sm font-semibold text-gray-800">${datos.ceremonia.hora} hrs</span>
           </div>
           <div>
-            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">Dirección</span>
+            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">${tf.direccion}</span>
             <span class="text-xs text-gray-600 font-light block line-clamp-2 px-4">${datos.ceremonia.direccion}</span>
           </div>
         </div>
@@ -1564,7 +1893,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
         ${datos.ceremonia.maps ? `
         <a href="${datos.ceremonia.maps}" target="_blank" class="inline-flex items-center gap-1.5 px-6 py-2.5 bg-accent text-white text-xs font-semibold uppercase tracking-wider rounded-full shadow-md hover:bg-accent/95 transition transform active:scale-95">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-          Ver mapa de ubicación
+          ${tf.verMapa}
         </a>
         ` : ""}
       </div>
@@ -1580,20 +1909,20 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364-6.364l-.707.707M6.343 17.657l-.707.707m0-11.314l.707.707m11.314 11.314l.707-.707M12 5a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
           </span>
         </div>
-        <h3 class="font-serif text-xl text-dark font-semibold">Gran Banquete</h3>
-        <p class="text-xs text-accent uppercase tracking-widest font-semibold mt-1 mb-4">Recepción & Fiesta</p>
+        <h3 class="font-serif text-xl text-dark font-semibold">${tf.recepcionTitulo}</h3>
+        <p class="text-xs text-accent uppercase tracking-widest font-semibold mt-1 mb-4">${tf.recepcionSub}</p>
         
         <div class="space-y-2 border-t border-b border-borderTheme/20 py-4 my-4">
           <div>
-            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">Salón</span>
+            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">${tf.salon}</span>
             <span class="text-sm font-semibold text-gray-800">${datos.recepcion.lugar}</span>
           </div>
           <div>
-            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">Hora</span>
+            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">${tf.hora}</span>
             <span class="text-sm font-semibold text-gray-800">${datos.recepcion.hora} hrs</span>
           </div>
           <div>
-            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">Dirección</span>
+            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block">${tf.direccion}</span>
             <span class="text-xs text-gray-600 font-light block line-clamp-2 px-4">${datos.recepcion.direccion}</span>
           </div>
         </div>
@@ -1601,7 +1930,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
         ${datos.recepcion.maps ? `
         <a href="${datos.recepcion.maps}" target="_blank" class="inline-flex items-center gap-1.5 px-6 py-2.5 bg-accent text-white text-xs font-semibold uppercase tracking-wider rounded-full shadow-md hover:bg-accent/95 transition transform active:scale-95">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
-          Ver mapa de ubicación
+          ${tf.verMapa}
         </a>
         ` : ""}
       </div>
@@ -1612,9 +1941,9 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
   const itinerarioSeccionHTML = isSectionActive("itinerario") ? `
     <section data-section="itinerario" class="p-6">
       <div class="text-center mb-6">
-        <span class="cursive-text text-3xl text-primary/80">Cronograma del Día</span>
-        <h3 class="font-serif text-xl text-dark">Nuestro Itinerario</h3>
-        <p class="text-[10px] uppercase tracking-widest text-gray-400 mt-0.5">Para no perderte de nada</p>
+        <span class="cursive-text text-3xl text-primary/80">${tf.itinerarioCronograma}</span>
+        <h3 class="font-serif text-xl text-dark">${tf.itinerarioTitulo}</h3>
+        <p class="text-[10px] uppercase tracking-widest text-gray-400 mt-0.5">${tf.itinerarioSub}</p>
       </div>
 
       <div class="max-w-sm mx-auto pl-2 pr-2">
@@ -1630,15 +1959,15 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
         <div class="flex justify-center mb-3 text-accent animate-pulse-soft">
           <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 8.25c0-2-3-2.75-3-2.75V5a3 3 0 10-6 0v.5M3 8.25c0-2 3-2.75 3-2.75V5a3 3 0 106 0v.5m-3-1l.7 10h1.6m4-10l-.7 10h-1.6"></path></svg>
         </div>
-        <h3 class="font-serif text-lg text-dark font-bold mb-1">Código de Vestimenta</h3>
-        <p class="text-xs text-gray-500 font-light uppercase tracking-wider mb-3">Dress Code</p>
+        <h3 class="font-serif text-lg text-dark font-bold mb-1">${tf.vestimentaTitulo}</h3>
+        <p class="text-xs text-gray-500 font-light uppercase tracking-wider mb-3">${tf.vestimentaSub}</p>
         <p class="text-sm font-medium text-gray-700 italic px-4">
           "${datos.dressCode}"
         </p>
 
         ${datos.colorSugerido && datos.colorSugerido.length > 0 ? `
         <div class="mt-6 border-t border-gray-100 pt-5">
-          <h4 class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block mb-3">Colores sugeridos e inspiración</h4>
+          <h4 class="text-[10px] uppercase font-bold tracking-widest text-gray-400 block mb-3">${tf.coloresSugeridos}</h4>
           <div class="flex justify-center gap-4">
             ${colorBubblesHTML}
           </div>
@@ -1677,27 +2006,27 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
             <svg class="w-8 h-8 text-[${tema.colors.accent}]" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"></path></svg>
           </div>
         </div>
-        <h3 class="font-serif text-xl text-dark font-bold mb-2">Caja de Regalos</h3>
-        <p class="text-xs text-gray-500 font-light uppercase tracking-wider mb-5">Muestras de Afecto</p>
+        <h3 class="font-serif text-xl text-dark font-bold mb-2">${tf.regalosTitulo}</h3>
+        <p class="text-xs text-gray-500 font-light uppercase tracking-wider mb-5">${tf.regalosSub}</p>
 
-        <p class="text-sm text-gray-700 font-light mb-6 leading-relaxed">El obsequio más grande es tu presencia en este día tan especial, pero si deseas hacerme un detalle, te dejo mis opciones disponibles:</p>
+        <p class="text-sm text-gray-700 font-light mb-6 leading-relaxed">${tf.regalosTexto}</p>
 
         <div class="space-y-3">
           ${datos.mesaRegalos ? `
           <div class="bg-gradient-to-r from-[${tema.colors.light}] to-white rounded-2xl p-5 border-2 border-borderTheme/25 text-left shadow-sm hover:shadow-md transition">
-            <span class="text-[10px] uppercase font-bold tracking-widest text-[${tema.colors.accent}] block mb-2">🎁 Mesa de Regalos</span>
+            <span class="text-[10px] uppercase font-bold tracking-widest text-[${tema.colors.accent}] block mb-2">${tf.mesaRegalosLbl}</span>
             <p class="text-sm font-semibold text-gray-800">${datos.mesaRegalos}</p>
           </div>
           ` : ""}
 
           ${datos.datosBancarios ? `
           <div class="bg-gradient-to-r from-gray-50 to-white rounded-2xl p-5 border-2 border-gray-200 text-left shadow-sm hover:shadow-md transition">
-            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-600 block mb-2">💳 Transferencia Bancaria</span>
+            <span class="text-[10px] uppercase font-bold tracking-widest text-gray-600 block mb-2">${tf.transferenciaLbl}</span>
             <p id="banco-info" class="text-xs font-mono text-gray-800 whitespace-pre-line leading-relaxed font-semibold bg-white/60 p-3 rounded-lg">${datos.datosBancarios}</p>
 
             <button onclick="copiarDatosTransferencia()" class="mt-4 w-full py-2.5 bg-gradient-to-r from-[${tema.colors.primary}] to-[${tema.colors.accent}] text-white text-[12px] font-bold flex items-center justify-center gap-2 border border-white/30 rounded-xl hover:shadow-lg transition cursor-pointer active:scale-95 transform duration-200">
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3"></path></svg>
-              Copiar Datos Bancarios
+              ${tf.copiarBancarios}
             </button>
           </div>
           ` : ""}
@@ -1723,14 +2052,14 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
   const galeriaSeccionHTML = isSectionActive("galeria") && fotosFiltradas.length > 0 ? `
     <section data-section="galeria" class="p-6">
       <div class="text-center mb-8">
-        <span class="cursive-text text-3xl text-primary/80">Recuerdos Inolvidables</span>
-        <h3 class="font-serif text-xl text-dark font-bold">Mi Álbum de Fotos</h3>
-        <p class="text-[10px] uppercase tracking-widest text-gray-400 mt-1">✨ Capturando momentos especiales ✨</p>
+        <span class="cursive-text text-3xl text-primary/80">${tf.galeriaTitulo}</span>
+        <h3 class="font-serif text-xl text-dark font-bold">${tf.albumTitulo}</h3>
+        <p class="text-[10px] uppercase tracking-widest text-gray-400 mt-1">${tf.galeriaSub}</p>
       </div>
 
       ${estiloGaleriaEfectivo === "carrusel" ? `
       <div class="flex justify-end items-center gap-1 text-[10px] uppercase tracking-widest text-gray-400 max-w-2xl mx-auto mb-2 pr-1">
-        deslizar →
+        ${tf.deslizar}
       </div>
       <div class="flex gap-4 overflow-x-auto snap-x snap-mandatory pb-3 max-w-2xl mx-auto [-webkit-overflow-scrolling:touch] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         ${galeriaFotosCarruselHTML}
@@ -1752,8 +2081,8 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
     <section data-section="hashtag" class="p-6 text-center">
       <div class="bg-[${tema.colors.light}] rounded-3xl p-6 border border-borderTheme/30">
         <span class="text-2xl mb-1 block">📸</span>
-        <h4 class="font-serif text-md text-dark mb-1">¡Comparte tus capturas!</h4>
-        <p class="text-xs text-gray-500 mb-4">Etiqueta mis historias usando mi hashtag oficial:</p>
+        <h4 class="font-serif text-md text-dark mb-1">${tf.hashtagTitulo}</h4>
+        <p class="text-xs text-gray-500 mb-4">${tf.hashtagTexto}</p>
         <span class="inline-block px-5 py-2 bg-white text-accent font-mono font-bold tracking-wide rounded-full border border-borderTheme/60 shadow-xs text-sm transform hover:scale-105 transition">
           ${datos.hashtag}
         </span>
@@ -1770,11 +2099,11 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
             <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>
           </span>
         </div>
-        <h3 class="font-serif text-lg text-dark font-bold mb-1">¿Deseas reservarlo?</h3>
-        <p class="text-xs text-gray-400 font-light uppercase tracking-wider mb-4">Agenda el evento</p>
+        <h3 class="font-serif text-lg text-dark font-bold mb-1">${tf.calendarioTitulo}</h3>
+        <p class="text-xs text-gray-400 font-light uppercase tracking-wider mb-4">${tf.calendarioSub}</p>
         <button onclick="agregarAlCalendario()" class="inline-flex items-center gap-2 px-6 py-2.5 bg-accent text-white text-xs font-semibold uppercase tracking-wider rounded-full shadow-md hover:bg-accent/95 cursor-pointer transform active:scale-95 transition-all">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
-          Agregar a Google Calendar
+          ${tf.calendarioBtn}
         </button>
       </div>
     </section>
@@ -1787,31 +2116,31 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
     <section data-section="pases" class="p-6">
       <div class="gold-card rounded-3xl p-6 text-center relative overflow-hidden">
         <span class="text-3xl text-accent/80 block mb-3 animate-float">${tema.decorativeEmoji}</span>
-        <h3 class="font-serif text-xl text-dark font-bold">Pases de Entrada</h3>
-        <p class="text-xs text-gray-500 font-light uppercase tracking-wider mb-4">Acceso Exclusivo</p>
+        <h3 class="font-serif text-xl text-dark font-bold">${tf.pasesTitulo}</h3>
+        <p class="text-xs text-gray-500 font-light uppercase tracking-wider mb-4">${tf.pasesSub}</p>
 
         <!-- Tarjeta de pase fijo -->
         <div id="resultado-pase-bloque" class="hidden max-w-xs mx-auto p-4 rounded-2xl bg-[${tema.colors.light}] border border-borderTheme/50 mt-4 text-center animate-pulse-soft">
-          <span class="text-[9px] uppercase tracking-widest text-[#B89D4B] font-bold block">Pase de Invitación</span>
+          <span class="text-[9px] uppercase tracking-widest text-[#B89D4B] font-bold block">${tf.paseTarjeta}</span>
           <div class="h-[1px] bg-borderTheme/30 my-2"></div>
           <p id="pase-nombre-invitado" class="text-md font-serif text-dark font-semibold"></p>
           <div class="my-3 bg-white py-2 rounded-xl border border-gray-150 inline-block px-5">
-            <span class="text-[10px] text-gray-400 uppercase tracking-widest font-semibold block">Pases Reservados</span>
+            <span class="text-[10px] text-gray-400 uppercase tracking-widest font-semibold block">${tf.pasesReservados}</span>
             <span id="pase-cantidad" class="text-3xl font-bold text-accent font-serif">2</span>
           </div>
           <div id="pase-mesa-bloque" class="hidden mb-2">
-            <span class="text-[10px] text-gray-400 uppercase tracking-widest font-semibold">Mesa</span>
+            <span class="text-[10px] text-gray-400 uppercase tracking-widest font-semibold">${tf.mesaLbl}</span>
             <span id="pase-mesa-texto" class="ml-1.5 text-sm font-bold text-dark font-serif"></span>
           </div>
-          <p class="text-[10px] text-gray-400 italic font-mono mt-1">Presenta esta invitación digital para tu ingreso</p>
+          <p class="text-[10px] text-gray-400 italic font-mono mt-1">${tf.presentaPase}</p>
           <div id="qr-acceso-bloque" class="hidden mt-4 pt-3 border-t border-borderTheme/30">
-            <img id="qr-acceso-img" src="" alt="Código QR de acceso" width="150" height="150" class="mx-auto rounded-xl border border-gray-200 bg-white p-1.5" />
-            <p class="text-[9px] text-gray-400 mt-1.5">Muestra este código QR en la entrada</p>
+            <img id="qr-acceso-img" src="" alt="${tf.qrAlt}" width="150" height="150" class="mx-auto rounded-xl border border-gray-200 bg-white p-1.5" />
+            <p class="text-[9px] text-gray-400 mt-1.5">${tf.muestraQr}</p>
           </div>
         </div>
 
         <div id="sin-coincidencia-pases" class="hidden text-xs text-gray-500 italic mt-3">
-          Esta invitación no tiene un pase asignado. Contacta a los anfitriones para más información.
+          ${tf.sinPase}
         </div>
       </div>
     </section>
@@ -1824,33 +2153,33 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
         <div class="flex justify-center mb-4">
           <div class="text-4xl drop-shadow-lg animate-pulse-soft">💌</div>
         </div>
-        <h3 class="font-serif text-xl text-dark font-bold mb-1">Confirmación de Asistencia</h3>
-        <p class="text-xs text-gray-500 font-light uppercase tracking-wider mb-5">Tu lugar es especial para nosotros</p>
+        <h3 class="font-serif text-xl text-dark font-bold mb-1">${tf.rsvpTitulo}</h3>
+        <p class="text-xs text-gray-500 font-light uppercase tracking-wider mb-5">${tf.rsvpSub}</p>
 
-        <p class="text-sm text-gray-700 font-light mb-7 px-4 leading-relaxed">Por favor, envíanos tu confirmación de asistencia lo antes posible. Tus datos nos ayudarán a preparar el mejor evento:</p>
+        <p class="text-sm text-gray-700 font-light mb-7 px-4 leading-relaxed">${tf.rsvpTexto}</p>
 
         <div class="space-y-3 max-w-xs mx-auto">
           <div class="relative">
-            <input type="text" id="rsvp-nombre" placeholder="Nombre completo o Familia..." class="w-full px-5 py-3 text-sm text-gray-700 bg-white rounded-full border-2 border-borderTheme/40 focus:border-[${tema.colors.primary}] focus:bg-white outline-none transition shadow-sm placeholder-gray-400" />
+            <input type="text" id="rsvp-nombre" placeholder="${tf.rsvpNombrePh}" class="w-full px-5 py-3 text-sm text-gray-700 bg-white rounded-full border-2 border-borderTheme/40 focus:border-[${tema.colors.primary}] focus:bg-white outline-none transition shadow-sm placeholder-gray-400" />
             <svg class="absolute right-4 top-3.5 w-5 h-5 text-gray-300 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"></path></svg>
           </div>
 
           <div class="relative">
             <select id="rsvp-asistencia" class="w-full px-5 py-3 text-sm text-gray-700 bg-white rounded-full border-2 border-borderTheme/40 focus:border-[${tema.colors.primary}] focus:bg-white outline-none transition shadow-sm appearance-none cursor-pointer">
-              <option value="si">✅ Sí, asistiré con gusto</option>
-              <option value="no">❌ Lamentablemente no podré asistir</option>
+              <option value="si">${tf.rsvpSi}</option>
+              <option value="no">${tf.rsvpNo}</option>
             </select>
             <svg class="absolute right-4 top-3.5 w-5 h-5 text-gray-300 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 14l-7 7m0 0l-7-7m7 7V3"></path></svg>
           </div>
 
           <div class="relative">
-            <input type="number" id="rsvp-pases" placeholder="Número de personas..." min="1" max="10" class="w-full px-5 py-3 text-sm text-gray-700 bg-white rounded-full border-2 border-borderTheme/40 focus:border-[${tema.colors.primary}] focus:bg-white outline-none transition shadow-sm placeholder-gray-400" />
+            <input type="number" id="rsvp-pases" placeholder="${tf.rsvpPersonasPh}" min="1" max="10" class="w-full px-5 py-3 text-sm text-gray-700 bg-white rounded-full border-2 border-borderTheme/40 focus:border-[${tema.colors.primary}] focus:bg-white outline-none transition shadow-sm placeholder-gray-400" />
             <svg class="absolute right-4 top-3.5 w-5 h-5 text-gray-300 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 20h5v-2a3 3 0 00-5.856-1.487M15 10a3 3 0 11-6 0 3 3 0 016 0zM6 20H1v-2a6 6 0 016-6v0"></path></svg>
           </div>
 
           <button onclick="enviarRSVPWhatsApp()" class="mt-5 w-full py-3.5 bg-gradient-to-r from-[#25D366] to-[#20ba56] text-white font-serif font-bold uppercase tracking-widest text-sm rounded-full shadow-lg hover:shadow-xl hover:-translate-y-0.5 cursor-pointer transform active:scale-95 transition-all duration-200 flex items-center justify-center gap-2 border border-white/30">
             <svg class="w-5 h-5 fill-current" viewBox="0 0 24 24"><path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.514 2.266 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.502-5.724-1.457L0 24zm6.59-4.846c1.6.95 3.188 1.449 4.825 1.451 5.436 0 9.86-4.413 9.863-9.864.001-2.641-1.026-5.124-2.89-6.991C16.576 1.884 14.09 1.856 11.997 1.856c-5.444 0-9.87 4.414-9.873 9.866-.001 1.768.487 3.491 1.417 5.011L2.553 21.05l4.094-1.074z"/></svg>
-            Confirmar por WhatsApp
+            ${tf.rsvpBoton}
           </button>
         </div>
       </div>
@@ -1880,7 +2209,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
 
 
   return `<!doctype html>
-<html lang="es">
+<html lang="${idiomaEfectivo}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -2306,10 +2635,10 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
       
       <span class="text-4xl text-accent mb-4 animate-float block">${tema.decorativeEmoji}</span>
       <h3 class="cursive-text text-5xl mb-4 text-accent">${datos.nombre}</h3>
-      <p class="font-serif text-xl tracking-tight text-dark">¡Te espero para celebrar de mi soñado día!</p>
+      <p class="font-serif text-xl tracking-tight text-dark">${tf.cierreFrase}</p>
       
       <div class="w-12 h-1px bg-borderTheme/50 mx-auto mt-6 mb-2"></div>
-      <p class="text-[9px] font-mono tracking-widest text-gray-400">INVITACIÓN DIGITAL PRIVADA • EXCLUSIVA</p>
+      <p class="text-[9px] font-mono tracking-widest text-gray-400">${tf.cierreFooter}</p>
     </footer>
     ` : ""}
 
@@ -2800,8 +3129,8 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
       if (!fechaStr) return;
       try {
         const d = new Date(fechaStr);
-        const diasSemana = ["Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado"];
-        const meses = ["Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"];
+        const diasSemana = [${tf.diasSemana.map(x => JSON.stringify(x)).join(", ")}];
+        const meses = [${tf.meses.map(x => JSON.stringify(x)).join(", ")}];
         
         const diaNombre = diasSemana[d.getDay()];
         const diaNum = d.getDate();
@@ -2810,7 +3139,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
 
         const elem = document.getElementById('portada-fecha-visible');
         if (elem) {
-          elem.innerText = \`\${diaNombre} \${diaNum} de \${mesNombre}\`;
+          elem.innerText = ${lineaFechaPortada};
         }
         
         const yearElem = document.getElementById('event-year');
@@ -2903,7 +3232,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
       const pases = String(pasesNum);
 
       if (!nombre) {
-        alert("Por favor ingresa tu nombre para proceder con la confirmación de asistencia.");
+        alert("${tf.rsvpAlertNombre}");
         return;
       }
 
@@ -2959,20 +3288,20 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
           fetch('/api/notify-telegram', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ mensaje: '🎉 ' + nombre + ' confirmó: ' + txtEstadoAviso + ' (' + pases + ' pases) ${textosEvento.fraseConfirmacion} ${escBacktick(datos.nombre)}' })
+            body: JSON.stringify({ mensaje: '🎉 ' + nombre + ' confirmó: ' + txtEstadoAviso + ' (' + pases + ' pases) ${textosEventoDe(datos.tipoEvento).fraseConfirmacion} ${escBacktick(datos.nombre)}' })
           }).catch(() => {});
         }
       } catch (e) { /* nunca debe impedir que el RSVP por WhatsApp funcione */ }
 
       const txtAsistira = asistencia === 'si'
-        ? "¡CONFIRMO con agrado mi asistencia!"
-        : "Lamentablemente NO podré asistir en esta ocasión.";
+        ? "${tf.rsvpTxtSi}"
+        : "${tf.rsvpTxtNo}";
 
       const cantPasesMsg = asistencia === 'si'
-        ? \`\\n🎟️ Pases que confirmo: \${pases}\`
+        ? \`\\n${tf.rsvpPasesMsg} \${pases}\`
         : "";
 
-      const msg = \`¡Hola ${escBacktick(datos.nombre)}! 👋\\nA través de tu invitación digital te confirmo lo siguiente:\\n\\n👤 Invitado: \${nombre}\\n💌 Estado: \${txtAsistira}\${cantPasesMsg}\\n\\n¡Muchas gracias por la invitación! ✨\`;
+      const msg = \`${tf.rsvpHola}${escBacktick(datos.nombre)}${tf.rsvpSaludoFin}\${nombre}\\n${tf.rsvpEstado}\${txtAsistira}\${cantPasesMsg}${tf.rsvpCierre}\`;
 
       const encodeMsg = encodeURIComponent(msg);
       window.open(\`https://api.whatsapp.com/send?phone=${escBacktick(datos.whatsappConfirmacion)}&text=\${encodeMsg}\`, '_blank');
@@ -2982,7 +3311,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
     function copiarDatosTransferencia() {
       const infoText = document.getElementById('banco-info').innerText;
       navigator.clipboard.writeText(infoText).then(() => {
-        alert("¡Datos bancarios copiados correctamente en tu portapapeles! ⚜️");
+        alert("${tf.bancariosCopiados}");
       }).catch(err => {
         console.error("No se pudo copiar: ", err);
       });
