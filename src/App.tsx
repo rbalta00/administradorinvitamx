@@ -883,6 +883,22 @@ function normalizarTelefono(tel: string | null | undefined): string {
   return soloDigitos.length >= 10 ? soloDigitos.slice(-10) : "";
 }
 
+// Ficha sin nombre (2026-11-29): el alta solo pide celular. La columna `nombre_quinceanera`
+// guarda el marcador "Sin nombre" (el mismo que ya escribe guardarEnSupabase cuando el nombre
+// viene vacío y que el panel ya muestra). `nombreReal` devuelve el nombre de verdad o "" -- úsalo
+// en CUALQUIER texto que vaya a la clienta o al editor, para que el marcador nunca se filtre como
+// si fuera un nombre (ej. "Hola Sin nombre").
+const MARCADOR_SIN_NOMBRE = "Sin nombre";
+function nombreReal(nombre: string | null | undefined): string {
+  const limpio = (nombre || "").trim();
+  return limpio && limpio !== MARCADOR_SIN_NOMBRE ? limpio : "";
+}
+// Saludo neutro cuando la ficha aún no tiene nombre: "Hola Sofía" o solo "Hola".
+const saludoClienta = (nombre: string | null | undefined): string => {
+  const n = nombreReal(nombre);
+  return n ? `Hola ${n}` : "Hola";
+};
+
 // "C-007" / "C-042" / "C-1000" (de 1000 en adelante, natural -- no se trunca a 3 dígitos).
 function folioFormateado(folio: number | null | undefined): string {
   if (folio === null || folio === undefined) return "—";
@@ -2089,31 +2105,31 @@ const MENSAJES_PREDETERMINADOS: { id: string; nombre: string; construir: (row: I
   {
     id: "lista_revisar",
     nombre: "✨ Invitación lista para revisar",
-    construir: (row) => `¡Hola! 🌸 Ya está lista la vista previa de la invitación de XV Años de *${row.nombre_quinceanera || "tu evento"}*. Échale un ojo cuando puedas y me dices si quieres algún ajuste.`
+    construir: (row) => `¡Hola! 🌸 Ya está lista la vista previa de la invitación de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}*. Échale un ojo cuando puedas y me dices si quieres algún ajuste.`
   },
   {
     id: "saldo_pendiente",
     nombre: "💳 Recordatorio de saldo pendiente",
     construir: (row, falta) => falta > 0
-      ? `¡Hola! 🌸 Solo para recordarte que tu invitación de XV Años de *${row.nombre_quinceanera || "tu evento"}* tiene un saldo pendiente de $${falta.toLocaleString("es-MX")} MXN. Cuando gustes me confirmas para seguir avanzando. ¡Gracias!`
+      ? `¡Hola! 🌸 Solo para recordarte que tu invitación de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}* tiene un saldo pendiente de $${falta.toLocaleString("es-MX")} MXN. Cuando gustes me confirmas para seguir avanzando. ¡Gracias!`
       : null
   },
   {
     id: "faltan_datos",
     nombre: "📋 Recordatorio: faltan datos o fotos",
-    construir: (row) => `¡Hola! 🌸 Para terminar tu invitación de *${row.nombre_quinceanera || "tu evento"}* todavía me faltan algunos datos o fotos. Cuando tengas chance los subes o me los pasas por aquí. ¡Gracias!`
+    construir: (row) => `¡Hola! 🌸 Para terminar tu invitación de *${nombreReal(row.nombre_quinceanera) || "tu evento"}* todavía me faltan algunos datos o fotos. Cuando tengas chance los subes o me los pasas por aquí. ¡Gracias!`
   },
   {
     id: "evento_proximo",
     nombre: "🎉 Recordatorio: se acerca el evento",
     construir: (row) => row.fecha_fiesta
-      ? `¡Hola! 🌸 Ya se acerca la fiesta de XV Años de *${row.nombre_quinceanera || "tu evento"}* (${new Date(row.fecha_fiesta + "T00:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "long" })}). Cualquier cambio de último momento en tu invitación, avísame con tiempo para actualizarla.`
+      ? `¡Hola! 🌸 Ya se acerca la fiesta de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}* (${new Date(row.fecha_fiesta + "T00:00:00").toLocaleDateString("es-MX", { day: "numeric", month: "long" })}). Cualquier cambio de último momento en tu invitación, avísame con tiempo para actualizarla.`
       : null
   },
   {
     id: "agradecimiento",
     nombre: "🌸 Agradecimiento post-evento",
-    construir: (row) => `¡Hola! 🌸 Esperamos que la fiesta de XV Años de *${row.nombre_quinceanera || "tu evento"}* haya sido un éxito. Fue un gusto ayudarte con tu invitación -- ¡gracias por tu confianza!`
+    construir: (row) => `¡Hola! 🌸 Esperamos que la fiesta de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}* haya sido un éxito. Fue un gusto ayudarte con tu invitación -- ¡gracias por tu confianza!`
   }
 ];
 
@@ -2388,6 +2404,8 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
   const [enviando, setEnviando] = useState(false);
   const [subiendoFoto, setSubiendoFoto] = useState<string | null>(null);
   const [nombreQuinceanera, setNombreQuinceanera] = useState("");
+  // true una vez leída la ficha (aunque aún no tenga nombre) -- decide si un error muestra la pantalla de error o el formulario.
+  const [fichaCargada, setFichaCargada] = useState(false);
   // Tipo de evento de esta invitación (2026-11-19) -- solo se usa aquí para adaptar la frase
   // de "Copiar recordatorio" de abajo; el resto del formulario de intake no depende del tipo.
   const [tipoEventoCliente, setTipoEventoCliente] = useState<TipoEvento>("xv");
@@ -2500,7 +2518,8 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
           setCargando(false);
           return;
         }
-        setNombreQuinceanera(data.nombre_quinceanera || "");
+        setNombreQuinceanera(nombreReal(data.nombre_quinceanera));
+        setFichaCargada(true);
         setPedidoInfo({ estado: data.estado || null, precioTotal: data.precio_total ?? null, precioPagado: data.precio_pagado ?? null });
         const dc: Partial<InvitacionDatos> = data.datos_completos || {};
         setTipoEventoCliente((dc.tipoEvento && TEXTOS_POR_EVENTO[dc.tipoEvento]) ? dc.tipoEvento : "xv");
@@ -2847,7 +2866,7 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
     );
   }
 
-  if (error && !nombreQuinceanera) {
+  if (error && !fichaCargada) {
     return (
       <div className="w-screen h-screen fixed inset-0 flex flex-col items-center justify-center bg-slate-50 px-6 text-center gap-2">
         <span className="text-4xl mb-2">🌸</span>
@@ -3250,7 +3269,7 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
       >
         <div className="text-center mb-5">
           <h1 className="intake-heading text-2xl font-bold" style={{ letterSpacing: "0.02em" }}>
-            {TEXTOS_POR_EVENTO[tipoEventoCliente].prefijoTitulo} {nombreQuinceanera}
+            {TEXTOS_POR_EVENTO[tipoEventoCliente].prefijoTitulo}{nombreQuinceanera.trim() ? ` ${nombreQuinceanera.trim()}` : ""}
           </h1>
           {fechaBonitaHeader && (
             <p className="text-xs mt-1" style={{ color: t.textDark, opacity: 0.75 }}>{fechaBonitaHeader}</p>
@@ -3741,7 +3760,7 @@ function CheckinPage({ invitacionId, famNombre }: { invitacionId: string | null;
           setCargando(false);
           return;
         }
-        setNombreQuinceanera(data.nombre_quinceanera || "");
+        setNombreQuinceanera(nombreReal(data.nombre_quinceanera));
         setInvitados(dc.invitados || []);
         setCodigoCortoPuerta(dc.codigoCorto || null);
 
@@ -3946,7 +3965,7 @@ function CheckinPage({ invitacionId, famNombre }: { invitacionId: string | null;
   return (
     <div className="min-h-screen bg-slate-50 p-4">
       <div className="max-w-md mx-auto">
-        <h1 className="text-base font-bold text-slate-800 text-center mt-2">Control de Acceso — {nombreQuinceanera}</h1>
+        <h1 className="text-base font-bold text-slate-800 text-center mt-2">Control de Acceso{nombreQuinceanera ? ` — ${nombreQuinceanera}` : ""}</h1>
         <p className="text-xs text-slate-500 text-center mt-1 mb-4">{totalRegistrado} de {totalAsignado} pases registrados</p>
         <button
           type="button"
@@ -5566,7 +5585,7 @@ export default function App() {
     try { localStorage.setItem("xv_supabase_row_id", fila.id); } catch {}
     setMostrarMisInvitaciones(false);
     setPanelPestana("ajustes");
-    mostrarToast(`Invitación de "${fila.nombre_quinceanera || "cliente"}" cargada en el editor ✏️`, "success");
+    mostrarToast(`Invitación de "${nombreReal(fila.nombre_quinceanera) || "cliente"}" cargada en el editor ✏️`, "success");
   };
 
   // "Guardar en Supabase" con chequeo de conflicto -- antes este botón llamaba a
@@ -5679,7 +5698,7 @@ export default function App() {
       mostrarToast("Esta invitación se guardó antes de esta función y no tiene el estado completo disponible para exportar.", "error");
       return;
     }
-    const slug = (fila.nombre_quinceanera || "invitacion").toLowerCase().replace(/[^a-z0-9]/g, "-");
+    const slug = (nombreReal(fila.nombre_quinceanera) || "invitacion").toLowerCase().replace(/[^a-z0-9]/g, "-");
     const blob = new Blob([JSON.stringify(fila.datos_completos, null, 2)], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -5746,7 +5765,7 @@ export default function App() {
       try { localStorage.setItem("xv_supabase_row_id", nuevaFila.id); } catch {}
       setMostrarMisInvitaciones(false);
       setPanelPestana("ajustes");
-      mostrarToast(`Copia de "${row.nombre_quinceanera || "la invitación"}" creada y cargada en el editor — cambia el nombre antes de compartirla. Los extras à la carte (QR de puerta y secciones sueltas) inician apagados en la copia y se activan cuando se registre su pago ✏️`, "success");
+      mostrarToast(`Copia de "${nombreReal(row.nombre_quinceanera) || "la invitación"}" creada y cargada en el editor — cambia el nombre antes de compartirla. Los extras à la carte (QR de puerta y secciones sueltas) inician apagados en la copia y se activan cuando se registre su pago ✏️`, "success");
     } catch (err: any) {
       mostrarToast("Error al duplicar: " + err.message, "error");
     }
@@ -5758,7 +5777,7 @@ export default function App() {
   const handleEliminarInvitacionGuardada = (row: InvitacionGuardadaRow) => {
     setConfirmModal({
       titulo: "Eliminar invitación guardada",
-      mensaje: `¿Eliminar el registro de "${row.nombre_quinceanera || "esta invitación"}"? Esto solo borra tu registro en el panel — si ya le compartiste el link al invitado, ese link seguirá abriendo igual.`,
+      mensaje: `¿Eliminar el registro de "${nombreReal(row.nombre_quinceanera) || "esta invitación"}"? Esto solo borra tu registro en el panel — si ya le compartiste el link al invitado, ese link seguirá abriendo igual.`,
       onAceptar: async () => {
         if (!window.supabaseClient) return;
         try {
@@ -6291,10 +6310,9 @@ export default function App() {
   // listo -- reusando las mismas lógicas de insertar set y aplicar fondo, sin tocar la rutina
   // de creación (paquete, folio, guardado).
   const handleCrearNuevoCliente = async (tipoElegido?: TipoEvento, grupoElegido?: string) => {
-    if (!nuevoClienteNombre.trim()) {
-      mostrarToast("Falta el nombre de la quinceañera", "error");
-      return;
-    }
+    // El nombre es opcional (2026-11-29): el celular es el único dato obligatorio. Sin nombre,
+    // guardarEnSupabase escribe el marcador "Sin nombre" y la clienta lo completa en el paso 1
+    // de su formulario (/datos/<codigo>).
     const soloDigitos = nuevoClienteTelefono.replace(/[^0-9]/g, "");
     if (soloDigitos.length < 10) {
       mostrarToast("El número de celular/WhatsApp no parece válido (necesita código de país + 10 dígitos)", "error");
@@ -6415,7 +6433,7 @@ export default function App() {
     // Si el link es el de monto abierto (no uno fijo por plan), el pago no trae el monto
     // pre-cargado -- el mensaje debe decírselo explícito para que lo escriba al pagar.
     const notaMontoAbierto = esLinkAbierto ? ` (ingresa el monto de $${anticipo.toLocaleString("es-MX")})` : "";
-    const msg = `Hola ${row.nombre_quinceanera || "tu evento"}, soy de InvitaMX 💌 Te comparto el link para el anticipo de tu invitación ${nombrePlan} por $${anticipo.toLocaleString("es-MX")}: ${link.trim()}${notaMontoAbierto}\nCon tu anticipo queda apartada la fecha de tu evento. ¡Gracias!`;
+    const msg = `${saludoClienta(row.nombre_quinceanera)}, soy de InvitaMX 💌 Te comparto el link para el anticipo de tu invitación ${nombrePlan} por $${anticipo.toLocaleString("es-MX")}: ${link.trim()}${notaMontoAbierto}\nCon tu anticipo queda apartada la fecha de tu evento. ¡Gracias!`;
     window.open(`https://api.whatsapp.com/send?phone=${numeroLimpio}&text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -6434,7 +6452,7 @@ export default function App() {
       return;
     }
     const numeroLimpio = row.telefono_whatsapp.replace(/[^0-9]/g, "");
-    const msg = `Hola ${row.nombre_quinceanera || "tu evento"}, tu invitación ya está lista 🎉 El saldo para liquidar es de $${saldo.toLocaleString("es-MX")}. Puedes pagarlo en este link (ingresa el monto de $${saldo.toLocaleString("es-MX")}): ${linksPago.montoAbierto.trim()}\nEn cuanto se refleje te entrego tu invitación.`;
+    const msg = `${saludoClienta(row.nombre_quinceanera)}, tu invitación ya está lista 🎉 El saldo para liquidar es de $${saldo.toLocaleString("es-MX")}. Puedes pagarlo en este link (ingresa el monto de $${saldo.toLocaleString("es-MX")}): ${linksPago.montoAbierto.trim()}\nEn cuanto se refleje te entrego tu invitación.`;
     window.open(`https://api.whatsapp.com/send?phone=${numeroLimpio}&text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -6462,12 +6480,12 @@ export default function App() {
       // criterio pedido explícitamente en el punto 6 del encargo.
       const saldo = calcularSaldoPendiente(row.precio_total, row.precio_pagado);
       const monto = saldo > 0 ? saldo : calcularAnticipo(row.precio_total);
-      msg = `Hola ${row.nombre_quinceanera || "tu evento"}, soy de InvitaMX 💌 Te comparto tu link de pago (ingresa el monto de $${monto.toLocaleString("es-MX")}): ${link.trim()}\nEn cuanto se refleje seguimos con tu invitación. ¡Gracias!`;
+      msg = `${saludoClienta(row.nombre_quinceanera)}, soy de InvitaMX 💌 Te comparto tu link de pago (ingresa el monto de $${monto.toLocaleString("es-MX")}): ${link.trim()}\nEn cuanto se refleje seguimos con tu invitación. ¡Gracias!`;
     } else {
       const paqueteDelLink = PAQUETE_POR_LINK_ANTICIPO_KEY[key];
       const nombrePlan = paquetes[paqueteDelLink].nombre;
       const monto = Math.round(PRECIO_BASE_PAQUETE[paqueteDelLink] * 0.5);
-      msg = `Hola ${row.nombre_quinceanera || "tu evento"}, soy de InvitaMX 💌 Te comparto el link para el anticipo del paquete ${nombrePlan} por $${monto.toLocaleString("es-MX")}: ${link.trim()}\nCon tu anticipo queda apartada la fecha de tu evento. ¡Gracias!`;
+      msg = `${saludoClienta(row.nombre_quinceanera)}, soy de InvitaMX 💌 Te comparto el link para el anticipo del paquete ${nombrePlan} por $${monto.toLocaleString("es-MX")}: ${link.trim()}\nCon tu anticipo queda apartada la fecha de tu evento. ¡Gracias!`;
     }
     window.open(`https://api.whatsapp.com/send?phone=${numeroLimpio}&text=${encodeURIComponent(msg)}`, "_blank");
   };
@@ -6495,7 +6513,7 @@ export default function App() {
     }
     const numeroLimpio = row.telefono_whatsapp.replace(/[^0-9]/g, "");
     const urlFormulario = urlFormularioDatos(row);
-    const msg = `¡Hola! 🌸 Para seguir con tu invitación de XV Años de *${row.nombre_quinceanera || "tu evento"}*, por favor llena tus datos y sube tus fotos en este link:\n${urlFormulario}`;
+    const msg = `¡Hola! 🌸 Para seguir con tu invitación de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}*, por favor llena tus datos y sube tus fotos en este link:\n${urlFormulario}`;
     window.open(`https://api.whatsapp.com/send?phone=${numeroLimpio}&text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -6540,7 +6558,7 @@ export default function App() {
       return;
     }
     const numeroLimpio = fila.telefono_whatsapp.replace(/[^0-9]/g, "");
-    const msg = `¡Hola! 🌸 Aquí está la vista previa (temporal, válida ${MUESTRA_DIAS_VIGENCIA} días) de tu invitación de XV Años de *${fila.nombre_quinceanera || "tu evento"}*:\n${url}`;
+    const msg = `¡Hola! 🌸 Aquí está la vista previa (temporal, válida ${MUESTRA_DIAS_VIGENCIA} días) de tu invitación de XV Años de *${nombreReal(fila.nombre_quinceanera) || "tu evento"}*:\n${url}`;
     window.open(`https://api.whatsapp.com/send?phone=${numeroLimpio}&text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -6604,7 +6622,7 @@ export default function App() {
     const url = await resolverLinkRevisionFila(row);
     if (!url) return;
     const numeroLimpio = row.telefono_whatsapp.replace(/[^0-9]/g, "");
-    const msg = `¡Hola! 🌸 Ya está lista tu invitación de XV Años de *${row.nombre_quinceanera || "tu evento"}* para que la revises con calma (válida ${REVISION_DIAS_VIGENCIA} días). Échale un ojo y dime si quieres algún ajuste -- en cuanto se liquide tu saldo te mando tu link final, permanente:\n${url}`;
+    const msg = `¡Hola! 🌸 Ya está lista tu invitación de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}* para que la revises con calma (válida ${REVISION_DIAS_VIGENCIA} días). Échale un ojo y dime si quieres algún ajuste -- en cuanto se liquide tu saldo te mando tu link final, permanente:\n${url}`;
     window.open(`https://api.whatsapp.com/send?phone=${numeroLimpio}&text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -6692,7 +6710,7 @@ export default function App() {
       return;
     }
     const urlCheckin = urlControlAcceso(row);
-    const msg = `¡Hola! 🔳 Este es el link de control de acceso para la fiesta de XV Años de *${row.nombre_quinceanera || "el evento"}* -- ábrelo el día del evento para registrar la entrada de cada familia:\n${urlCheckin}`;
+    const msg = `¡Hola! 🔳 Este es el link de control de acceso para la fiesta de XV Años de *${nombreReal(row.nombre_quinceanera) || "el evento"}* -- ábrelo el día del evento para registrar la entrada de cada familia:\n${urlCheckin}`;
     window.open(`https://api.whatsapp.com/send?phone=${telefono}&text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -6800,11 +6818,11 @@ export default function App() {
   };
   const handleEnviarWhatsAppLinkInvitacionFila = async (row: InvitacionGuardadaRow) => {
     const url = await resolverLinkInvitacionFila(row);
-    if (url) enviarWhatsAppLinkClienta(row, url, `¡Hola! 🌸 Aquí está el link de tu invitación de XV Años de *${row.nombre_quinceanera || "tu evento"}*:`);
+    if (url) enviarWhatsAppLinkClienta(row, url, `¡Hola! 🌸 Aquí está el link de tu invitación de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}*:`);
   };
   const handleEnviarWhatsAppLinkClasicoFila = async (row: InvitacionGuardadaRow) => {
     const url = await resolverLinkClasicoFila(row);
-    if (url) enviarWhatsAppLinkClienta(row, url, `¡Hola! 🌸 Aquí está el link de tu invitación de XV Años de *${row.nombre_quinceanera || "tu evento"}*:`);
+    if (url) enviarWhatsAppLinkClienta(row, url, `¡Hola! 🌸 Aquí está el link de tu invitación de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}*:`);
   };
   // Distinto de `handleEnviarLinkCheckin` (más abajo, manda al número del ENCARGADO de la
   // puerta, capturado aparte en `telefonoCheckinPorInvitacion` -- normalmente no es la clienta):
@@ -6812,7 +6830,7 @@ export default function App() {
   // quien vaya a controlar el acceso, si así prefiere hacerlo. No es un duplicado -- el
   // destinatario y el mensaje son distintos.
   const handleEnviarWhatsAppLinkCheckinCliente = (row: InvitacionGuardadaRow) => {
-    enviarWhatsAppLinkClienta(row, urlControlAcceso(row), `¡Hola! 🔳 Este es el link de control de acceso para la fiesta de XV Años de *${row.nombre_quinceanera || "tu evento"}* -- compártelo con quien vaya a registrar la entrada de cada familia el día del evento:`);
+    enviarWhatsAppLinkClienta(row, urlControlAcceso(row), `¡Hola! 🔳 Este es el link de control de acceso para la fiesta de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}* -- compártelo con quien vaya a registrar la entrada de cada familia el día del evento:`);
   };
 
   // Exporta la lista de "Mis Invitaciones" (respetando los filtros/búsqueda activos) a un CSV
@@ -8679,7 +8697,7 @@ export default function App() {
       if (filtroEstatusInvitaciones !== "todos" && (row.estado || "cotizacion") !== filtroEstatusInvitaciones) return false;
       if (!q) return true;
       const temaNombre = temas.find(t => t.id === row.tema_elegido)?.nombre || row.tema_elegido || "";
-      const coincideTexto = normalizarBusqueda(row.nombre_quinceanera || "").includes(q) || normalizarBusqueda(temaNombre).includes(q);
+      const coincideTexto = normalizarBusqueda(nombreReal(row.nombre_quinceanera) || "").includes(q) || normalizarBusqueda(temaNombre).includes(q);
       const coincideTelefono = qDigitos.length >= 3 && (row.telefono_whatsapp || "").replace(/[^0-9]/g, "").includes(qDigitos);
       return coincideTexto || coincideTelefono;
     });
@@ -11913,7 +11931,7 @@ export default function App() {
                       >
                         {expandida ? <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
                         <span className="shrink-0" title={TIPOS_EVENTO.find(t => t.id === tipoEventoDeFila(row))?.label}>{iconoEventoFila}</span>
-                        <span className="text-sm font-bold text-slate-900 truncate">{row.nombre_quinceanera || "Sin nombre"}</span>
+                        <span className="text-sm font-bold text-slate-900 truncate">{nombreReal(row.nombre_quinceanera) || "Sin nombre"}</span>
                         {row.clientes?.folio != null && (
                           // Folio de clienta (2026-11-22, "Folio de clienta en el administrador"):
                           // identifica a la PERSONA (ver tabla `clientes`), no al evento -- visible
@@ -12676,7 +12694,7 @@ export default function App() {
                             const tipoEventoFila = row.datos_completos?.tipoEvento;
                             const fraseConfirmacionFila = TEXTOS_POR_EVENTO[(tipoEventoFila && TEXTOS_POR_EVENTO[tipoEventoFila]) ? tipoEventoFila : "xv"].fraseConfirmacion;
                             const copiarRecordatorio = (nombreInvitado: string) => {
-                              const msg = `¡Hola ${nombreInvitado}! 🌸 Nos encantaría contar con tu confirmación de asistencia ${fraseConfirmacionFila} ${row.nombre_quinceanera || "nuestra fiesta"}. ¿Nos confirmas cuando puedas? ¡Gracias!`;
+                              const msg = `¡Hola ${nombreInvitado}! 🌸 Nos encantaría contar con tu confirmación de asistencia ${fraseConfirmacionFila} ${nombreReal(row.nombre_quinceanera) || "nuestra fiesta"}. ¿Nos confirmas cuando puedas? ¡Gracias!`;
                               navigator.clipboard.writeText(msg).then(() => mostrarToast("Mensaje copiado", "success")).catch(() => {});
                             };
                             return (
@@ -12779,12 +12797,12 @@ export default function App() {
 
             <div className="space-y-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">Nombre de la quinceañera</label>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">Nombre de la festejada <span className="font-normal text-slate-500">(opcional — si aún no lo sabes, déjalo vacío)</span></label>
                 <input
                   type="text"
                   value={nuevoClienteNombre}
                   onChange={(e) => setNuevoClienteNombre(e.target.value)}
-                  placeholder="Ej. Sophia Valeria"
+                  placeholder="Ej. Sophia Valeria (opcional)"
                   className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-sm text-slate-800 outline-none focus:border-indigo-500"
                 />
               </div>
