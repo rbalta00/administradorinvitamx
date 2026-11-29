@@ -1992,14 +1992,21 @@ const PALETAS_ANIMACION: { id: string; nombre: string; simbolos: string[] }[] = 
 // monto mostrado aquí del que de verdad se cobra ahí.
 const PRECIO_PASES_POR_PAQUETE: Record<"basico" | "premium" | "deluxe", number | null> = {
   basico: 150,
-  premium: 180,
+  premium: null, // Estándar incluye pases sin costo (2026-11-29) -- no se ofrece como complemento
   deluxe: null, // incluido sin costo, no se ofrece como complemento
 };
 const POLITICA_PASES: Record<"basico" | "premium" | "deluxe", string> = {
   basico: `A la carte +$${PRECIO_PASES_POR_PAQUETE.basico} MXN`,
-  premium: `A la carte +$${PRECIO_PASES_POR_PAQUETE.premium} MXN`,
+  premium: "Incluido sin costo",
   deluxe: "Incluido sin costo"
 };
+// Paquetes que traen "pases" incluidos sin costo (2026-11-29: Estándar = llave interna "premium"
+// se suma a Premium = "deluxe"). Única fuente de esa regla en este archivo: cualquier chequeo de
+// "pases activo por paquete" debe usar esta función, nunca repetir la comparación a mano.
+// Básico NO lo incluye (pases a la carte, como siempre).
+function pasesIncluidosEnPaquete(paqKey: "basico" | "premium" | "deluxe"): boolean {
+  return paqKey === "premium" || paqKey === "deluxe";
+}
 
 // Secciones exclusivas de Estándar/Premium (nombres mostrados; llaves internas siguen siendo
 // "premium"/"deluxe", ver nota en data.ts) por política de negocio (ver "Business/pricing
@@ -2021,12 +2028,12 @@ const SECCIONES_CONDICIONADAS_POR_PAQUETE = [...SECCIONES_EXCLUSIVAS_PREMIUM, "p
 
 // De las secciones condicionadas arriba, cuáles NO vienen incluidas gratis en cada paquete --
 // esas deben quedar apagadas por default hasta que el admin las prenda a mano porque el cliente
-// la pagó aparte para ese nivel. Premium (llave interna "deluxe") no tiene ninguna: todo viene
-// incluido sin costo.
+// la pagó aparte para ese nivel. Estándar (llave "premium") y Premium (llave "deluxe") no tienen
+// ninguna a la carta: "pases" viene incluido desde 2026-11-29 y familia/regalos ya venían
+// incluidas en esos niveles.
 function seccionesACartaPorPaquete(paqKey: "basico" | "premium" | "deluxe"): string[] {
-  if (paqKey === "deluxe") return [];
-  if (paqKey === "premium") return ["pases"];
-  return SECCIONES_CONDICIONADAS_POR_PAQUETE;
+  if (paqKey === "basico") return SECCIONES_CONDICIONADAS_POR_PAQUETE;
+  return [];
 }
 
 // Recalcula seccionesExcluidas al cambiar de paquete: las secciones condicionadas (arriba) se
@@ -2138,7 +2145,7 @@ const SeccionesToggleList = memo(({ secciones, seccionesExcluidas, onToggle, onM
                 {label}
               </span>
               {secName === "pases" && (
-                <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap ${paquete === "deluxe" ? "bg-emerald-600 text-white" : "bg-amber-100 text-amber-700"}`}>
+                <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap ${pasesIncluidosEnPaquete(paquete) ? "bg-emerald-600 text-white" : "bg-amber-100 text-amber-700"}`}>
                   {POLITICA_PASES[paquete]}
                 </span>
               )}
@@ -5929,7 +5936,7 @@ export default function App() {
     const paquete = row.paquete || "basico";
     const complementosActuales = row.complementos || [];
     const tieneClave = (clave: string) => complementosActuales.some(c => c.clave === clave);
-    const pasesActivo = paquete === "deluxe" || row.pases_pagado || tieneClave("pases");
+    const pasesActivo = pasesIncluidosEnPaquete(paquete) || row.pases_pagado || tieneClave("pases");
     const items: { clave: string; nombre: string; precio: number }[] = [];
 
     if (!pasesActivo) {
@@ -5974,15 +5981,20 @@ export default function App() {
     const paquete = row.paquete || "basico";
     const complementosActuales = row.complementos || [];
     const tieneClave = (clave: string) => complementosActuales.some(c => c.clave === clave);
-    const pasesActivo = paquete === "deluxe" || row.pases_pagado || tieneClave("pases");
+    const pasesActivo = pasesIncluidosEnPaquete(paquete) || row.pases_pagado || tieneClave("pases");
     const filas: { clave: string; nombre: string; tipo: "incluido" | "bloqueado" | "legacy"; detalle?: string }[] = [];
 
-    if (paquete === "deluxe") {
+    // Pases: incluido en Estándar y Premium (2026-11-29); legacy solo si se cobró a la carte en Básico.
+    if (pasesIncluidosEnPaquete(paquete)) {
       filas.push({ clave: "pases", nombre: "Pases", tipo: "incluido" });
+    } else if (row.pases_pagado && !tieneClave("pases")) {
+      filas.push({ clave: "pases", nombre: "Pases", tipo: "legacy" });
+    }
+    // PDF de regalo: incluido solo en Premium (llave "deluxe"), como siempre.
+    if (paquete === "deluxe") {
       filas.push({ clave: "pdf", nombre: "PDF de Regalo", tipo: "incluido" });
-    } else {
-      if (row.pases_pagado && !tieneClave("pases")) filas.push({ clave: "pases", nombre: "Pases", tipo: "legacy" });
-      if (row.pdf_pagado && !tieneClave("pdf")) filas.push({ clave: "pdf", nombre: "PDF de Regalo", tipo: "legacy" });
+    } else if (row.pdf_pagado && !tieneClave("pdf")) {
+      filas.push({ clave: "pdf", nombre: "PDF de Regalo", tipo: "legacy" });
     }
     if (row.checkin_pagado && !tieneClave("checkin")) {
       filas.push({ clave: "checkin", nombre: "Control de Acceso QR", tipo: "legacy" });
@@ -6311,8 +6323,8 @@ export default function App() {
         cancion: "",
         linkPersonalizado: "",
         invitados: [],
-        // "pases" es a la carte en Básico/Premium (apagada por default), incluida en Deluxe.
-        seccionesExcluidas: nuevoClientePaquete === "deluxe" ? [] : ["pases"],
+        // "pases" es a la carta solo en Básico (apagada por default); incluida en Estándar y Premium.
+        seccionesExcluidas: pasesIncluidosEnPaquete(nuevoClientePaquete) ? [] : ["pases"],
         ...(tipoElegido ? { tipoEvento: tipoElegido } : {})
       };
 
@@ -8224,7 +8236,7 @@ export default function App() {
               // Secciones a la carta que NO vienen incluidas según el paquete elegido -- misma
               // política real usada en Nuevo Cliente/paquetes.ts, para que la demo no le haga
               // creer al visitante que todo viene incluido sin importar qué compre.
-              const seccionesExcluidasPorPaquete = catalogDemoPaquete === "deluxe" ? [] : ["pases"];
+              const seccionesExcluidasPorPaquete = pasesIncluidosEnPaquete(catalogDemoPaquete) ? [] : ["pases"];
               const datosDemoPersonalizada = {
                 ...datosDemoBase,
                 ...(catalogDemoNombre.trim() ? { nombre: catalogDemoNombre.trim() } : {}),
