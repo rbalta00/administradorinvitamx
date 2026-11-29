@@ -599,7 +599,11 @@ const KEY_MAP: Record<string, string> = {
   // Fondos listos de galería por evento (2026-11-22) -- ver fondosListos.ts/types.ts. Mismo
   // patrón que bgImages (objeto plano, sin sub-encoding especial), solo que aquí la llave es
   // el tipo de evento en vez del id del tema.
-  fondosGaleriaPorEvento: "fg"
+  fondosGaleriaPorEvento: "fg",
+  // Idioma de la invitación pública (v1, 2026-11-29) -- ver `idioma` en types.ts y TEXTOS_FIJOS
+  // en templates.ts. Sin alias, un link largo compartido (?v=1&d=...) se abriría siempre en
+  // español aunque la invitación esté en inglés. "id" no está usado por ninguna otra llave.
+  idioma: "id"
 };
 
 const SUB_KEY_MAP: Record<string, string> = {
@@ -9676,6 +9680,27 @@ export default function App() {
                     ))}
                   </div>
                   <p className="text-[10px] text-slate-500 mt-1">Solo cambia las palabras que ve el invitado (portada, apertura, etc.) -- el tema, el paquete y las secciones siguen siendo los mismos para cualquier tipo de evento.</p>
+                </div>
+
+                {/* Idioma de la invitación pública (v1, 2026-11-29): solo cambia los textos FIJOS
+                    que pone el sistema (títulos de sección, cuenta regresiva, RSVP, botones, fecha,
+                    pase). Lo que escribe la clienta (nombre, mensaje, itinerario, textos propios)
+                    nunca se traduce: sale tal cual. Ausente = español. */}
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Idioma de la invitación</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {([{ id: "es", label: "🇲🇽 Español" }, { id: "en", label: "🇺🇸 English" }] as const).map(op => (
+                      <button
+                        key={op.id}
+                        type="button"
+                        onClick={() => setDatos(prev => ({ ...prev, idioma: op.id }))}
+                        className={`px-2 py-2 rounded-lg border text-[11px] font-bold transition cursor-pointer ${(datos.idioma || "es") === op.id ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"}`}
+                      >
+                        {op.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-slate-500 mt-1">Cambia solo los textos fijos de la invitación (títulos, cuenta regresiva, confirmación, botones y fecha). Lo que escribes tú se muestra tal cual, en tu idioma.</p>
                 </div>
 
                 {/* NUEVO (2026-11-22, v1 de este mismo prompt): el mismo bloque «Fondos listos»
