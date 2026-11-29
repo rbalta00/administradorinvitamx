@@ -100,6 +100,10 @@ Precios y estructura vigentes desde el rediseño de 2026-11-18. Esto está prend
 
 Extras disponibles en cualquier paquete: familia extra arriba del tope de pases +$20 c/u; Control de Acceso QR (requiere pases activos) +$150 fijo; ronda de ajustes extra (después de las 2 incluidas) $99 fijo.
 
+- **Básico:** versión en inglés disponible como complemento (+$99).
+- **Estándar:** incluye la lista final de confirmados por WhatsApp (se envía 3 días antes del evento); versión en inglés disponible como complemento (+$99).
+- **Premium:** versión en inglés incluida sin costo; recordatorios a los invitados por WhatsApp incluidos.
+
 **Regla:** si un cliente Básico pide Familia/Regalos, o un cliente Básico pide Pases, o cualquiera Básico/Estándar pide PDF, se prende manualmente en "Personalizar Secciones Habilitadas" — solo porque el cliente lo pidió/pagó puntual, nunca por default. Hashtag y Calendario ya vienen incluidos por default desde Básico (no son una excepción que haya que negociar).
 
 Ese mismo panel trae el botón **🔄 Habilitar Todas** (prende absolutamente todo, sin importar lo que incluya el paquete). Se probó un segundo botón "Fijar según paquete" (2026-11-18) que deshacía los apagados manuales de familia/regalos/pases según el paquete, pero se quitó el mismo día: el admin debe poder apagar CUALQUIER sección para un cliente puntual (aunque su paquete sí la incluya gratis, ej. "Mesa de Regalos") y que se quede apagada — un botón que la reactivara solo generaba confusión. Las secciones a la carte/exclusivas de cada paquete siguen marcadas con su badge (ver tabla de 3.1), pero apagar/prender cualquier sección siempre es decisión manual, nunca automática.

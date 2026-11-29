@@ -2027,6 +2027,27 @@ function pasesIncluidosEnPaquete(paqKey: "basico" | "premium" | "deluxe"): boole
   return paqKey === "premium" || paqKey === "deluxe";
 }
 
+// Versión en inglés como complemento comercial (2026-11-29). La función de idioma ya existía
+// (datos.idioma, ver el selector "Idioma de la invitación" del editor): este bloque SOLO decide
+// qué se cobra. Básico y Estándar (llave "premium") a la carte +$99; Premium (llave "deluxe")
+// la incluye sin costo y nunca aparece como complemento cobrable. Mismo patrón que "pases":
+// una sola fuente de precio/política, sin flag booleano propio en la fila (no hace falta migración
+// -- se registra solo como complemento en `complementos`, igual que familia-extra/ajustes-extra).
+const PRECIO_INGLES_POR_PAQUETE: Record<"basico" | "premium" | "deluxe", number | null> = {
+  basico: 99,
+  premium: 99,
+  deluxe: null, // incluida sin costo en Premium -- no se ofrece como complemento
+};
+const POLITICA_INGLES: Record<"basico" | "premium" | "deluxe", string> = {
+  basico: `A la carte +$${PRECIO_INGLES_POR_PAQUETE.basico} MXN`,
+  premium: `A la carte +$${PRECIO_INGLES_POR_PAQUETE.premium} MXN`,
+  deluxe: "Incluido sin costo",
+};
+// Paquetes que traen la versión en inglés incluida sin costo (solo Premium = llave "deluxe").
+function inglesIncluidoEnPaquete(paqKey: "basico" | "premium" | "deluxe"): boolean {
+  return paqKey === "deluxe";
+}
+
 // Secciones exclusivas de Estándar/Premium (nombres mostrados; llaves internas siguen siendo
 // "premium"/"deluxe", ver nota en data.ts) por política de negocio (ver "Business/pricing
 // policy" en CLAUDE.md) -- en Básico existen en paquetes.basico.secciones (data.ts) y van
@@ -5971,6 +5992,11 @@ export default function App() {
     if (paquete !== "deluxe" && !row.pdf_pagado && !tieneClave("pdf")) {
       items.push({ clave: "pdf", nombre: "PDF de Regalo", precio: PRECIO_PDF_REGALO });
     }
+    // Versión en inglés: cobrable solo en Básico/Estándar (Premium la incluye, ver PRECIO_INGLES_POR_PAQUETE).
+    const precioIngles = PRECIO_INGLES_POR_PAQUETE[paquete];
+    if (precioIngles != null && !tieneClave("ingles")) {
+      items.push({ clave: "ingles", nombre: "Versión en inglés", precio: precioIngles });
+    }
     // Familia extra solo tiene sentido con pases activo (son familias de MÁS, arriba del tope
     // que ya trae el plan/complemento de pases) -- no se ofrece suelta sin eso.
     if (pasesActivo) {
@@ -6017,6 +6043,11 @@ export default function App() {
       filas.push({ clave: "pdf", nombre: "PDF de Regalo", tipo: "incluido" });
     } else if (row.pdf_pagado && !tieneClave("pdf")) {
       filas.push({ clave: "pdf", nombre: "PDF de Regalo", tipo: "legacy" });
+    }
+    // Versión en inglés: incluida sin costo en Premium (nunca se cobra ahí); en Básico/Estándar
+    // aparece solo como complemento agregado (arriba) o en el catálogo, no como fila extra.
+    if (inglesIncluidoEnPaquete(paquete)) {
+      filas.push({ clave: "ingles", nombre: "Versión en inglés", tipo: "incluido" });
     }
     if (row.checkin_pagado && !tieneClave("checkin")) {
       filas.push({ clave: "checkin", nombre: "Control de Acceso QR", tipo: "legacy" });
@@ -9924,7 +9955,12 @@ export default function App() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Idioma de la invitación</label>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                    Idioma de la invitación
+                    <span className={`ml-1.5 align-middle px-1.5 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap ${inglesIncluidoEnPaquete(datos.paquete) ? "bg-emerald-600 text-white" : "bg-amber-100 text-amber-700"}`}>
+                      {POLITICA_INGLES[datos.paquete]}
+                    </span>
+                  </label>
                   <div className="grid grid-cols-2 gap-1.5">
                     {([{ id: "es", label: "Español" }, { id: "en", label: "English" }] as const).map(op => (
                       <button
