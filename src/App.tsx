@@ -604,7 +604,10 @@ const KEY_MAP: Record<string, string> = {
   // Fondos listos de galería por evento (2026-11-22) -- ver fondosListos.ts/types.ts. Mismo
   // patrón que bgImages (objeto plano, sin sub-encoding especial), solo que aquí la llave es
   // el tipo de evento en vez del id del tema.
-  fondosGaleriaPorEvento: "fg"
+  fondosGaleriaPorEvento: "fg",
+  // Idioma de la invitación pública (2026-11-29) -- "es" | "en". Sin alias, un link compartido
+  // (?v=1&d=...) perdería el idioma y saldría en español aunque la invitación esté en inglés.
+  idioma: "id"
 };
 
 const SUB_KEY_MAP: Record<string, string> = {
@@ -7955,13 +7958,14 @@ export default function App() {
 
       if (esVistaDeMuestra) {
         const numeroContacto = datos.whatsappConfirmacion || whatsappDestino;
+        const esEnMuestra = datos.idioma === "en";
         // Estilos forzados con !important: el CSS global de la invitación oculta (opacity/visibility)
         // los hijos directos de <body> hasta que termina la animación de apertura, y este banner
         // se inyecta como el primer hijo de <body> -- sin !important quedaría invisible igual.
         const bannerHTML = `
           <div style="position:fixed !important;top:0 !important;left:0 !important;right:0 !important;z-index:2147483647 !important;opacity:1 !important;visibility:visible !important;background:#4f46e5;color:#fff;text-align:center;padding:9px 14px;font-family:system-ui,sans-serif;font-size:12px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.15);">
-            🎀 Esta es una MUESTRA — así se vería tu invitación real con tus datos completos.
-            <a href="https://api.whatsapp.com/send?phone=${encodeURIComponent(numeroContacto)}&text=${encodeURIComponent("¡Hola! Vi la muestra de mi invitación y quiero continuar 🌸")}" style="color:#fff !important;text-decoration:underline;margin-left:6px;" target="_blank" rel="noopener">Contáctanos para continuar</a>
+            ${esEnMuestra ? "🎀 This is a SAMPLE — this is how your real invitation would look with your full details." : "🎀 Esta es una MUESTRA — así se vería tu invitación real con tus datos completos."}
+            <a href="https://api.whatsapp.com/send?phone=${encodeURIComponent(numeroContacto)}&text=${encodeURIComponent(esEnMuestra ? "Hi! I saw the sample of my invitation and I'd like to continue 🌸" : "¡Hola! Vi la muestra de mi invitación y quiero continuar 🌸")}" style="color:#fff !important;text-decoration:underline;margin-left:6px;" target="_blank" rel="noopener">${esEnMuestra ? "Contact us to continue" : "Contáctanos para continuar"}</a>
           </div>`;
         // Marca de agua tileada (pedido 2026-11-02, "vista previa temporal con marca de agua"):
         // patrón SVG de texto repetido como fondo, en una capa fija por encima de TODA la
@@ -7973,12 +7977,13 @@ export default function App() {
           <div style="position:fixed !important;inset:0 !important;z-index:2147483646 !important;opacity:1 !important;visibility:visible !important;pointer-events:none !important;background-image:url(&quot;data:image/svg+xml,${encodeURIComponent(watermarkSvg)}&quot;);background-repeat:repeat;"></div>`;
         htmlContent = htmlContent.replace(/<body([^>]*)>/i, `<body$1>${bannerHTML}${watermarkHTML}`);
       } else if (esVistaDeRevision) {
+        const esEnRevision = datos.idioma === "en";
         // Modo revisión (2026-11-22, "revisión primero, entrega final al liquidar"): invitación
         // COMPLETA, SIN marca de agua (es clienta que ya pagó anticipo, no un prospecto) -- solo
         // la franja discreta de arriba, igual de forzada con !important que la de muestra.
         const bannerRevisionHTML = `
           <div style="position:fixed !important;top:0 !important;left:0 !important;right:0 !important;z-index:2147483647 !important;opacity:1 !important;visibility:visible !important;background:#0f766e;color:#fff;text-align:center;padding:9px 14px;font-family:system-ui,sans-serif;font-size:12px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.15);">
-            📝 Invitación en revisión — tu link final se libera al liquidar tu saldo.
+            ${esEnRevision ? "📝 Invitation under review — your final link is released once your balance is paid." : "📝 Invitación en revisión — tu link final se libera al liquidar tu saldo."}
           </div>`;
         htmlContent = htmlContent.replace(/<body([^>]*)>/i, `<body$1>${bannerRevisionHTML}`);
       }
@@ -8055,13 +8060,14 @@ export default function App() {
 
   if (isViewMode && muestraExpirada) {
     const numeroContacto = datos.whatsappConfirmacion || whatsappDestino;
+    const esEnExpirada = datos.idioma === "en";
     return (
       <div className="w-screen h-screen fixed inset-0 flex flex-col items-center justify-center bg-slate-50 z-50 px-6 text-center">
         <span className="text-4xl mb-3">🌸</span>
-        <p className="text-sm font-semibold text-slate-700 mb-1">Esta muestra ya expiró</p>
-        <p className="text-xs text-slate-500 mb-5 max-w-xs">Contáctanos para continuar con tu invitación personalizada.</p>
+        <p className="text-sm font-semibold text-slate-700 mb-1">{esEnExpirada ? "This sample has expired" : "Esta muestra ya expiró"}</p>
+        <p className="text-xs text-slate-500 mb-5 max-w-xs">{esEnExpirada ? "Contact us to continue with your personalized invitation." : "Contáctanos para continuar con tu invitación personalizada."}</p>
         <a
-          href={`https://api.whatsapp.com/send?phone=${encodeURIComponent(numeroContacto)}&text=${encodeURIComponent("¡Hola! Vi la muestra de mi invitación y quiero continuar 🌸")}`}
+          href={`https://api.whatsapp.com/send?phone=${encodeURIComponent(numeroContacto)}&text=${encodeURIComponent(esEnExpirada ? "Hi! I saw the sample of my invitation and I'd like to continue 🌸" : "¡Hola! Vi la muestra de mi invitación y quiero continuar 🌸")}`}
           target="_blank"
           rel="noopener noreferrer"
           className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-full transition"
@@ -8077,13 +8083,14 @@ export default function App() {
   // días de vigencia, no un prospecto).
   if (isViewMode && esVistaDeRevision && revisionExpirada) {
     const numeroContacto = datos.whatsappConfirmacion || whatsappDestino;
+    const esEnRevisionVencida = datos.idioma === "en";
     return (
       <div className="w-screen h-screen fixed inset-0 flex flex-col items-center justify-center bg-slate-50 z-50 px-6 text-center">
         <span className="text-4xl mb-3">🌸</span>
-        <p className="text-sm font-semibold text-slate-700 mb-1">Este link de revisión ya venció</p>
-        <p className="text-xs text-slate-500 mb-5 max-w-xs">Pide un link nuevo para seguir revisando tu invitación.</p>
+        <p className="text-sm font-semibold text-slate-700 mb-1">{esEnRevisionVencida ? "This review link has expired" : "Este link de revisión ya venció"}</p>
+        <p className="text-xs text-slate-500 mb-5 max-w-xs">{esEnRevisionVencida ? "Ask for a new link to keep reviewing your invitation." : "Pide un link nuevo para seguir revisando tu invitación."}</p>
         <a
-          href={`https://api.whatsapp.com/send?phone=${encodeURIComponent(numeroContacto)}&text=${encodeURIComponent("¡Hola! Quiero un link nuevo para revisar mi invitación 🌸")}`}
+          href={`https://api.whatsapp.com/send?phone=${encodeURIComponent(numeroContacto)}&text=${encodeURIComponent(esEnRevisionVencida ? "Hi! I'd like a new link to review my invitation 🌸" : "¡Hola! Quiero un link nuevo para revisar mi invitación 🌸")}`}
           target="_blank"
           rel="noopener noreferrer"
           className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold rounded-full transition"
@@ -9914,6 +9921,23 @@ export default function App() {
                     ))}
                   </div>
                   <p className="text-[10px] text-slate-500 mt-1">Solo cambia las palabras que ve el invitado (portada, apertura, etc.) -- el tema, el paquete y las secciones siguen siendo los mismos para cualquier tipo de evento.</p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Idioma de la invitación</label>
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {([{ id: "es", label: "Español" }, { id: "en", label: "English" }] as const).map(op => (
+                      <button
+                        key={op.id}
+                        type="button"
+                        onClick={() => setDatos(prev => ({ ...prev, idioma: op.id }))}
+                        className={`px-2 py-2 rounded-lg border text-[11px] font-bold transition cursor-pointer ${(datos.idioma || "es") === op.id ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"}`}
+                      >
+                        {op.label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-[10px] text-slate-500 mt-1">Cambia solo los textos fijos que pone el sistema (títulos, cuenta regresiva, confirmación, botones y fecha). Lo que escribes tú se queda tal cual.</p>
                 </div>
 
                 {/* NUEVO (2026-11-22, v1 de este mismo prompt): el mismo bloque «Fondos listos»

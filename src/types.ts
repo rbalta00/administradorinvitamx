@@ -7,6 +7,11 @@ export interface InvitacionDatos {
    *  (el comportamiento de siempre), para que cualquier invitación guardada antes de este
    *  campo se siga generando idéntica. */
   tipoEvento?: "xv" | "boda" | "cumpleanos" | "bautizo" | "primera-comunion" | "graduacion" | "baby-shower" | "aniversario";
+  /** Idioma de la invitación pública (2026-11-29). "es" (default) o "en" (English). Solo
+   *  cambian los textos FIJOS del sistema (títulos, cuenta regresiva, RSVP, botones, fecha,
+   *  pase) -- el contenido que escribe la clienta nunca se traduce. Ausente = "es", para que
+   *  cualquier invitación guardada antes de este campo se siga generando idéntica. */
+  idioma?: "es" | "en";
   /** Código del link corto (`/v/<codigoCorto>`, 2026-11-19) -- slug del nombre + 4 caracteres
    *  aleatorios (ver generarCodigoCortoUnico en App.tsx), asignado la primera vez que la
    *  invitación se guarda en Supabase. Nunca cambia una vez asignado -- una fila NUEVA (alta o
