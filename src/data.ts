@@ -48,7 +48,9 @@ export const paquetes: Record<"basico" | "premium" | "deluxe", PaqueteConfig> = 
     nombre: "Estándar",
     precio: "$499 MXN",
     maxFotos: 8,
-    // Igual que en Básico: "pases" es opcional a la carta aquí, apagada por default.
+    // "pases" viene INCLUIDO sin costo en este paquete (2026-11-29, antes era a la carta):
+    // datosDefault.premium.seccionesExcluidas no lo trae apagado. Tope de familias: 20 (política
+    // documentada en CLAUDE.md; no hay un tope enforced en código).
     secciones: [
       "apertura",
       "portada",
@@ -1433,8 +1435,9 @@ export const datosDefault: Record<"basico" | "premium" | "deluxe", InvitacionDat
       { nombre: "Sr. Francisco Soto y Familia", pases: 5 },
       { nombre: "Dra. Sofía Rentería", pases: 1 }
     ],
-    // Igual que en Básico: "Pases de Entrada" es a la carta, apagada por default.
-    seccionesExcluidas: ["pases"]
+    // "Pases de Entrada" incluido en Estándar (2026-11-29): no va apagada por default.
+    // Invitaciones Estándar YA guardadas conservan su propio seccionesExcluidas tal cual.
+    seccionesExcluidas: []
   },
   deluxe: {
     paquete: "deluxe",
