@@ -2440,7 +2440,7 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
       try {
         const { data, error: err } = await window.supabaseClient
           .from("invitaciones")
-          .select("nombre_quinceanera, datos_completos, estado, precio_total, precio_pagado, bloqueada, pausada")
+          .select("nombre_quinceanera, datos_completos, estado, precio_total, precio_pagado, bloqueada, pausada, complementos")
           .eq("id", invitacionId)
           .maybeSingle();
         if (err) throw err;
@@ -2474,7 +2474,21 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
         setBgImageCliente((dc.bgImages && dc.bgImages[temaBase.id]) || null);
         const paqueteDelCliente = (dc.paquete as "basico" | "premium" | "deluxe") || "basico";
         setMaxFotos(paquetes[paqueteDelCliente]?.maxFotos || 4);
-        setSeccionesDisponibles(paquetes[paqueteDelCliente]?.secciones || []);
+        // Secciones EFECTIVAMENTE incluidas en ESTA invitación (2026-11-29), con la misma regla que
+        // la invitación pública (templates.ts: catálogo del paquete menos seccionesExcluidas), más
+        // dos excepciones necesarias para el asistente:
+        //  - una sección que la compró como complemento ("seccion-suelta:<id>") ya está desbloqueada
+        //    aunque siga en seccionesExcluidas hasta que el admin la libere;
+        //  - una sección que el paquete trae por default y que la clienta apagó ella misma sigue
+        //    visible, para que pueda volver a prenderla (el apagado lo guarda ella, no el paquete).
+        const complementosCliente: { clave?: string }[] = Array.isArray(data.complementos) ? data.complementos : [];
+        const excluidasDelPaquete = datosDefault[paqueteDelCliente]?.seccionesExcluidas || [];
+        const excluidasInvitacion = dc.seccionesExcluidas || [];
+        setSeccionesDisponibles((paquetes[paqueteDelCliente]?.secciones || []).filter(sec => {
+          if (!excluidasInvitacion.includes(sec)) return true;
+          if (complementosCliente.some(c => c.clave === `seccion-suelta:${sec}`)) return true;
+          return SECCIONES_INTAKE_TOGGLEABLES.includes(sec) && !excluidasDelPaquete.includes(sec);
+        }));
         if (paqueteDelCliente === "deluxe") {
           // Try/catch propio, aparte del de todo `cargar()`: si esto falla (tabla "aperturas"
           // sin crear todavía, sin red, etc.) nunca debe tumbar la carga del resto del
@@ -2671,13 +2685,14 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
       // se conserva intacto. Así, en cuanto el admin reabra esta invitación en el editor, el
       // toggle de cada sección (SeccionesToggleList, pestaña "Tema/Paquete") ya refleja
       // exactamente lo que el cliente decidió -- paquete contratado aparte.
-      const seccionesNoGestionadasPorElCliente = (base.seccionesExcluidas || []).filter(
-        s => !SECCIONES_INTAKE_TOGGLEABLES.includes(s)
-      );
-      const seccionesExcluidasFinal = [
-        ...seccionesNoGestionadasPorElCliente,
-        ...seccionesExcluidasCliente.filter(s => seccionesDisponibles.includes(s))
-      ];
+      // Solo las secciones que este formulario muestra como interruptor (visibles) las decide la
+      // clienta; cualquier otra exclusión de la invitación (p. ej. familia/regalos en un Básico
+      // que no las compró) se conserva tal cual.
+      const togglesVisibles = SECCIONES_INTAKE_TOGGLEABLES.filter(s => seccionesDisponibles.includes(s));
+      const seccionesExcluidasFinal = Array.from(new Set([
+        ...(base.seccionesExcluidas || []).filter(s => !togglesVisibles.includes(s)),
+        ...seccionesExcluidasCliente.filter(s => togglesVisibles.includes(s))
+      ]));
       const actualizado: Partial<InvitacionDatos> = {
         ...base,
         nombre: nombreQuinceanera.trim() || base.nombre,
