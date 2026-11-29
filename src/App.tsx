@@ -5579,6 +5579,11 @@ export default function App() {
       ...fila.datos_completos,
       controlAccesoQR: false,
       seccionesExcluidas: recalcularSeccionesPorPaquete(fila.datos_completos.seccionesExcluidas, fila.datos_completos.paquete),
+      // Acomodo de mesas (2026-11-29): el salón y las asignaciones son de la boda/evento original,
+      // no de la copia. La copia nace sin mesas y cada invitado copiado queda sin mesa asignada.
+      // La invitación original no se toca (esta función solo arma el objeto de la copia).
+      mesas: [],
+      invitados: (fila.datos_completos.invitados || []).map(inv => ({ ...inv, mesa: "" })),
     };
     try {
       const nuevaFila = await guardarEnSupabase(datosParaClon, temaDuplicado, fila.link_invitacion || undefined, null, usuarioActual);
