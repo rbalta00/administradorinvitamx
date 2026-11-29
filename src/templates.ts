@@ -1857,6 +1857,138 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
     </section>
     ` : "";
 
+  // Sección "Álbum en vivo" (2026-11-29): los invitados suben fotos de la fiesta desde su celular,
+  // sin cuenta ni registro, y se ven en la misma invitación. Reglas comerciales:
+  // - Premium (llave interna "deluxe") la trae incluida; Básico/Estándar solo si la compraron
+  //   como complemento ("seccion-suelta:album") -- ver `albumDesbloqueado` en types.ts y la regla
+  //   de secciones efectivas (catálogo del paquete − seccionesExcluidas) de isSectionActive.
+  // - Solo funciona con el link que trae &iid= (invitación ya guardada). Sin iid el bloque se queda
+  //   oculto (el script lo oculta), igual que el RSVP, que también depende de ese parámetro.
+  // - Máximo 100 fotos por invitación (el límite real también vive en la base, ver la migración
+  //   supabase/migrations/20261129000000_add_album_fotos.sql).
+  // - Las fotos se suben a Cloudinary con el mismo preset sin firma que usa el resto del proyecto
+  //   (cloud dswrrm5u1, preset invitaciones-xv), en la carpeta album/<id de la invitación>.
+  // El invitado solo puede leer y agregar filas (RLS); borrar lo hace el admin desde el panel,
+  // por el endpoint /api/admin/album (service role, detrás del Basic Auth del editor).
+  const albumPuedeMostrarse = isSectionActive("album") && (datos.paquete === "deluxe" || datos.albumDesbloqueado === true);
+  const albumSeccionHTML = albumPuedeMostrarse ? `
+    <section data-section="album" id="album-en-vivo" class="p-6 text-center" style="display:none">
+      <div class="text-center mb-6">
+        <span class="cursive-text text-3xl text-primary/80">Momentos compartidos</span>
+        <h3 class="font-serif text-xl text-dark font-bold">Álbum en vivo 📸</h3>
+        <p class="text-sm text-gray-600 font-light mt-1 px-4">¿Tomaste fotos de la fiesta? Súbelas aquí para compartirlas.</p>
+      </div>
+      <div id="album-grid" class="grid grid-cols-2 md:grid-cols-3 gap-3 max-w-2xl mx-auto"></div>
+      <p id="album-vacio" class="text-sm text-gray-500 font-light py-4">Sé el primero en compartir una foto de la fiesta 📸</p>
+      <div class="mt-5">
+        <label id="album-boton" class="inline-block cursor-pointer px-7 py-3 bg-gradient-to-r from-[${tema.colors.primary}] to-[${tema.colors.accent}] text-white font-serif font-bold uppercase tracking-widest text-sm rounded-full shadow-lg hover:shadow-xl transition-all duration-200 border border-white/30">
+          Sube tus fotos
+          <input id="album-input" type="file" accept="image/*" multiple class="hidden" />
+        </label>
+        <p id="album-nota" class="text-[11px] text-gray-500 mt-3">Las fotos que subas se verán en esta invitación.</p>
+        <p id="album-estado" class="text-xs text-gray-600 mt-2 min-h-[1rem]"></p>
+      </div>
+    </section>
+    <script>
+    (function () {
+      var sec = document.getElementById('album-en-vivo');
+      if (!sec) return;
+      var iid = new URLSearchParams(window.location.search).get('iid');
+      var SB_URL = "${escDoubleQuote((import.meta as any).env?.VITE_SUPABASE_URL || "")}";
+      var SB_KEY = "${escDoubleQuote((import.meta as any).env?.VITE_SUPABASE_ANON_KEY || "")}";
+      if (!iid || !SB_URL || !SB_KEY) return; // sin iid no hay a qué asociar las fotos: queda oculta
+      sec.style.display = '';
+      var MAX = 100, CLOUD = 'dswrrm5u1', PRESET = 'invitaciones-xv', CARPETA = 'album/' + iid;
+      var grid = document.getElementById('album-grid');
+      var vacio = document.getElementById('album-vacio');
+      var boton = document.getElementById('album-boton');
+      var input = document.getElementById('album-input');
+      var nota = document.getElementById('album-nota');
+      var estado = document.getElementById('album-estado');
+      var fotos = [];
+      var ocupado = false;
+      var cabeceras = { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY };
+
+      function pintar() {
+        grid.innerHTML = '';
+        fotos.forEach(function (f) {
+          var img = document.createElement('img');
+          img.src = f.url;
+          img.loading = 'lazy';
+          img.alt = 'Foto del álbum en vivo';
+          img.className = 'w-full aspect-square object-cover rounded-2xl shadow-md';
+          grid.appendChild(img);
+        });
+        vacio.style.display = fotos.length ? 'none' : '';
+        var lleno = fotos.length >= MAX;
+        boton.style.display = lleno ? 'none' : '';
+        nota.textContent = lleno
+          ? 'El álbum ya está completo, ¡gracias por compartir!'
+          : 'Las fotos que subas se verán en esta invitación.';
+      }
+
+      function cargar() {
+        fetch(SB_URL + '/rest/v1/album_fotos?invitacion_id=eq.' + encodeURIComponent(iid) + '&select=id,url&order=created_at.asc', { headers: cabeceras })
+          .then(function (r) { if (!r.ok) throw new Error('lectura'); return r.json(); })
+          .then(function (d) { fotos = d || []; pintar(); })
+          .catch(function () { pintar(); });
+      }
+
+      function subirAlaNube(archivo) {
+        var fd = new FormData();
+        fd.append('file', archivo);
+        fd.append('upload_preset', PRESET);
+        fd.append('folder', CARPETA);
+        return fetch('https://api.cloudinary.com/v1_1/' + CLOUD + '/image/upload', { method: 'POST', body: fd })
+          .then(function (r) { if (!r.ok) throw new Error('nube'); return r.json(); })
+          .then(function (j) { return j.secure_url; });
+      }
+
+      function guardarFila(url) {
+        return fetch(SB_URL + '/rest/v1/album_fotos', {
+          method: 'POST',
+          headers: Object.assign({ 'Content-Type': 'application/json', 'Prefer': 'return=representation' }, cabeceras),
+          body: JSON.stringify({ invitacion_id: iid, url: url })
+        }).then(function (r) { if (!r.ok) throw new Error('base'); return r.json(); })
+          .then(function (filas) { return filas[0]; });
+      }
+
+      input.addEventListener('change', function () {
+        var archivos = Array.prototype.slice.call(input.files || []);
+        input.value = '';
+        if (!archivos.length || ocupado) return;
+        var disponibles = MAX - fotos.length;
+        if (disponibles <= 0) { pintar(); return; }
+        var aSubir = archivos.slice(0, disponibles);
+        var quedaron = archivos.length - aSubir.length;
+        ocupado = true;
+        boton.style.opacity = '0.6';
+        var hechas = 0, fallidas = 0;
+        var cadena = Promise.resolve();
+        aSubir.forEach(function (archivo, i) {
+          cadena = cadena.then(function () {
+            estado.textContent = 'Subiendo ' + (i + 1) + ' de ' + aSubir.length + '…';
+            return subirAlaNube(archivo)
+              .then(guardarFila)
+              .then(function (fila) { fotos.push(fila); hechas++; pintar(); })
+              .catch(function () { fallidas++; });
+          });
+        });
+        cadena.then(function () {
+          ocupado = false;
+          boton.style.opacity = '';
+          var txt = hechas + ' foto(s) subida(s).';
+          if (fallidas) txt += ' ' + fallidas + ' no se pudo(ron) subir, intenta de nuevo.';
+          if (quedaron > 0) txt += ' El álbum llegó a su límite de ' + MAX + ' fotos.';
+          estado.textContent = txt;
+        });
+      });
+
+      cargar();
+    })();
+    </script>
+    ` : "";
+
   // Orden dinámico de las secciones de contenido (todas menos "apertura"/"cierre", que
   // siempre quedan fijas al inicio y al final de la invitación).
   const ordenSeccionesEfectivo = getOrdenSeccionesEfectivo(datos.paquete, datos.ordenSecciones);
@@ -1871,6 +2003,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
     familia: familiaSeccionHTML,
     regalos: regalosSeccionHTML,
     galeria: galeriaSeccionHTML,
+    album: albumSeccionHTML,
     hashtag: hashtagSeccionHTML,
     calendario: calendarioSeccionHTML,
     pases: pasesSeccionHTML,

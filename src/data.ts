@@ -35,6 +35,7 @@ export const paquetes: Record<"basico" | "premium" | "deluxe", PaqueteConfig> = 
       "galeria",
       "hashtag",
       "calendario",
+      "album",
       "pases",
       "confirmacion",
       "cierre"
@@ -63,6 +64,7 @@ export const paquetes: Record<"basico" | "premium" | "deluxe", PaqueteConfig> = 
       "galeria",
       "hashtag",
       "calendario",
+      "album",
       "pases",
       "confirmacion",
       "cierre"
@@ -88,6 +90,7 @@ export const paquetes: Record<"basico" | "premium" | "deluxe", PaqueteConfig> = 
       "galeria",
       "hashtag",
       "calendario",
+      "album",
       "pases",
       "confirmacion",
       "cierre"
@@ -1383,7 +1386,7 @@ export const datosDefault: Record<"basico" | "premium" | "deluxe", InvitacionDat
     // el rediseño de precios (2026-11-18) -- ya NO van en esta lista, quedan incluidas por
     // default. Esto solo afecta invitaciones NUEVAS: las ya guardadas en Supabase conservan su
     // propio `seccionesExcluidas` tal cual quedó al guardarlas, este default nunca las reescribe.
-    seccionesExcluidas: ["pases", "familia", "regalos"]
+    seccionesExcluidas: ["pases", "familia", "regalos", "album"]
   },
   premium: {
     paquete: "premium",
@@ -1434,7 +1437,7 @@ export const datosDefault: Record<"basico" | "premium" | "deluxe", InvitacionDat
       { nombre: "Dra. Sofía Rentería", pases: 1 }
     ],
     // Igual que en Básico: "Pases de Entrada" es a la carta, apagada por default.
-    seccionesExcluidas: ["pases"]
+    seccionesExcluidas: ["pases", "album"]
   },
   deluxe: {
     paquete: "deluxe",

@@ -582,6 +582,7 @@ const KEY_MAP: Record<string, string> = {
   mostrarAnimacionCaida: "mac",
   personalizacion: "pz",
   controlAccesoQR: "cq",
+  albumDesbloqueado: "ad",
   estiloGaleria: "eg",
   // Bug real encontrado en auditoria, 2026-11-10: estos 2 campos existian en
   // InvitacionDatos y SI se usaban de verdad (ordenSecciones lo lee
@@ -1518,6 +1519,7 @@ const NOMBRES_SECCIONES: Record<string, string> = {
   familia: "Padres y Padrinos 👨‍👩‍👧",
   regalos: "Mesa de Regalos & Datos Bancarios 🎁",
   galeria: "Galería de Fotos 📸",
+  album: "Álbum en vivo 📸",
   hashtag: "Hashtag de Instagram 📱",
   calendario: "Añadir a Calendario 📅",
   pases: "Control de pases de invitados 🎟️",
@@ -2012,7 +2014,11 @@ const SECCIONES_EXCLUSIVAS_PREMIUM = ["familia", "regalos"];
 // Secciones cuyo estado prendido/apagado depende del paquete elegido (las exclusivas de
 // Estándar/Premium de arriba, más "pases" vía POLITICA_PASES) -- agrupadas para poder recalcular
 // su estado completo cada vez que se cambia de paquete (ver recalcularSeccionesPorPaquete).
-const SECCIONES_CONDICIONADAS_POR_PAQUETE = [...SECCIONES_EXCLUSIVAS_PREMIUM, "pases"];
+// "album" (Álbum en vivo, 2026-11-29) va aquí para que cambiar de paquete lo deje bien: incluido
+// en Premium ("deluxe"), apagado en Básico/Estándar hasta que se compre a la carta. No entra en
+// SECCIONES_EXCLUSIVAS_PREMIUM porque su complemento tiene precio propio ($149, PRECIO_ALBUM_EN_VIVO)
+// y no es una "sección suelta" de $99.
+const SECCIONES_CONDICIONADAS_POR_PAQUETE = [...SECCIONES_EXCLUSIVAS_PREMIUM, "pases", "album"];
 
 // De las secciones condicionadas arriba, cuáles NO vienen incluidas gratis en cada paquete --
 // esas deben quedar apagadas por default hasta que el admin las prenda a mano porque el cliente
@@ -2020,7 +2026,7 @@ const SECCIONES_CONDICIONADAS_POR_PAQUETE = [...SECCIONES_EXCLUSIVAS_PREMIUM, "p
 // incluido sin costo.
 function seccionesACartaPorPaquete(paqKey: "basico" | "premium" | "deluxe"): string[] {
   if (paqKey === "deluxe") return [];
-  if (paqKey === "premium") return ["pases"];
+  if (paqKey === "premium") return ["pases", "album"];
   return SECCIONES_CONDICIONADAS_POR_PAQUETE;
 }
 
@@ -2033,6 +2039,16 @@ function seccionesACartaPorPaquete(paqKey: "basico" | "premium" | "deluxe"): str
 function recalcularSeccionesPorPaquete(excluidasActuales: string[] | undefined, paqKey: "basico" | "premium" | "deluxe"): string[] {
   const sinCondicionadas = (excluidasActuales || []).filter(s => !SECCIONES_CONDICIONADAS_POR_PAQUETE.includes(s));
   return Array.from(new Set([...sinCondicionadas, ...seccionesACartaPorPaquete(paqKey)]));
+}
+
+// Álbum en vivo: en Básico/Estándar el invitado solo lo ve si además de no estar excluido tiene el
+// marcador albumDesbloqueado (ver albumPuedeMostrarse en templates.ts). Esta función devuelve la
+// lista de excluidas tal como el editor debe PINTARLA, para que el interruptor muestre lo mismo
+// que verá el invitado (una invitación antigua de Básico sin marcador aparece apagada).
+function seccionesExcluidasVistaEditor(datos: { paquete: "basico" | "premium" | "deluxe"; seccionesExcluidas?: string[]; albumDesbloqueado?: boolean }): string[] {
+  const ex = datos.seccionesExcluidas || [];
+  if (datos.paquete === "deluxe" || datos.albumDesbloqueado === true) return ex;
+  return ex.includes("album") ? ex : [...ex, "album"];
 }
 
 // Precio del complemento "Control de Acceso QR" (2026-08-02): plano, +$150 MXN sin importar
@@ -2057,12 +2073,16 @@ const PRECIO_PDF_REGALO = 99;
 const PRECIO_FAMILIA_EXTRA = 20;
 const PRECIO_SECCION_SUELTA = 99;
 const PRECIO_AJUSTES_EXTRA = 99;
+// Álbum en vivo (2026-11-29): complemento a la carta para Básico y Estándar; en Premium ya viene
+// incluido. Precio propio, distinto de la sección suelta de $99.
+const PRECIO_ALBUM_EN_VIVO = 149;
 // Nombre corto para mostrar cada sección ofrecible como "sección suelta" -- deliberadamente
 // propio (no reusa NOMBRES_SECCIONES, que trae emoji pensado para la lista de toggles del
 // editor) para que el renglón del catálogo de complementos se lea limpio.
 const NOMBRE_CORTO_SECCION_SUELTA: Record<string, string> = {
   familia: "Padres y Padrinos",
   regalos: "Mesa de Regalos",
+  album: "Álbum en vivo",
 };
 
 // Banco de mensajes predeterminados por cliente (pedido 2026-11-02: "mensajes predeterminados
@@ -2135,6 +2155,11 @@ const SeccionesToggleList = memo(({ secciones, seccionesExcluidas, onToggle, onM
               {secName === "pases" && (
                 <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap ${paquete === "deluxe" ? "bg-emerald-600 text-white" : "bg-amber-100 text-amber-700"}`}>
                   {POLITICA_PASES[paquete]}
+                </span>
+              )}
+              {secName === "album" && (
+                <span className={`shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold whitespace-nowrap ${paquete === "deluxe" ? "bg-emerald-600 text-white" : "bg-amber-100 text-amber-700"}`}>
+                  {paquete === "deluxe" ? "Incluida en Premium" : `A la carta +$${PRECIO_ALBUM_EN_VIVO} MXN`}
                 </span>
               )}
               {paquete === "basico" && SECCIONES_EXCLUSIVAS_PREMIUM.includes(secName) && (
@@ -4449,13 +4474,28 @@ export default function App() {
   const toggleSeccion = useCallback((secName: string) => {
     setDatos(prev => {
       const ex = prev.seccionesExcluidas || [];
+      if (secName === "album") {
+        // Estado efectivo del álbum (ver seccionesExcluidasVistaEditor): activo solo si no está
+        // excluido Y (es Premium o tiene el marcador). Al alternarlo, sincroniza ambos.
+        const activoAhora = !ex.includes("album") && (prev.paquete === "deluxe" || prev.albumDesbloqueado === true);
+        const activar = !activoAhora;
+        return {
+          ...prev,
+          seccionesExcluidas: activar ? ex.filter(s => s !== "album") : Array.from(new Set([...ex, "album"])),
+          albumDesbloqueado: activar
+        };
+      }
       const seVaAExcluir = !ex.includes(secName);
       const newEx = seVaAExcluir ? [...ex, secName] : ex.filter(s => s !== secName);
       // Si se apaga "pases", el Control de Acceso QR se apaga con él -- requiere pases activo
       // (ver toggle junto a SeccionesToggleList) y así evitamos que quede "true" a escondidas
       // y reaparezca solo si el admin reactiva pases más adelante.
       const nuevoControlAccesoQR = (secName === "pases" && seVaAExcluir) ? false : prev.controlAccesoQR;
-      return { ...prev, seccionesExcluidas: newEx, controlAccesoQR: nuevoControlAccesoQR };
+      // Álbum en vivo: en Básico/Estándar la sección solo se muestra si además está el marcador
+      // albumDesbloqueado (ver templates.ts, albumPuedeMostrarse). Prender la sección a mano lo
+      // enciende igual que una compra a la carta; apagarla lo quita.
+      const nuevoAlbumDesbloqueado = secName === "album" ? !seVaAExcluir : prev.albumDesbloqueado;
+      return { ...prev, seccionesExcluidas: newEx, controlAccesoQR: nuevoControlAccesoQR, albumDesbloqueado: nuevoAlbumDesbloqueado };
     });
   }, []);
 
@@ -4853,6 +4893,11 @@ export default function App() {
   // Invitaciones" pedido por el usuario: antes vigencia/bloqueo se mostraban siempre
   // visibles en la fila; ahora viven como una 4ta pestaña, igual que pagos/mensajes/confirmaciones).
   const [invitacionAccesoExpandidaId, setInvitacionAccesoExpandidaId] = useState<string | null>(null);
+  // "Álbum en vivo" (2026-11-29): pestaña de moderación de la ficha del cliente. Las fotos se cargan
+  // al abrirla (cargarAlbumInvitacion) vía /api/admin/album, nunca con la anon key.
+  const [invitacionAlbumExpandidaId, setInvitacionAlbumExpandidaId] = useState<string | null>(null);
+  const [albumPorInvitacion, setAlbumPorInvitacion] = useState<Record<string, { id: string; url: string; created_at: string }[]>>({});
+  const [albumCargandoId, setAlbumCargandoId] = useState<string | null>(null);
   // Menú "⋯" (duplicar/respaldo/eliminar) de una fila -- mismo rediseño, mueve las acciones
   // poco usadas fuera de la vista siempre-visible.
   const [invitacionMenuAbiertoId, setInvitacionMenuAbiertoId] = useState<string | null>(null);
@@ -5802,6 +5847,13 @@ export default function App() {
     if (pasesActivo) {
       items.push({ clave: "familia-extra", nombre: "Familia extra", precio: PRECIO_FAMILIA_EXTRA });
     }
+    // Álbum en vivo: a la carta en Básico y Estándar (en Premium ya viene incluido, no se ofrece).
+    if (paquete !== "deluxe") {
+      const albumYaDesbloqueado = tieneClave("seccion-suelta:album") || row.datos_completos?.albumDesbloqueado === true;
+      if (!albumYaDesbloqueado) {
+        items.push({ clave: "seccion-suelta:album", nombre: "Sección suelta: Álbum en vivo", precio: PRECIO_ALBUM_EN_VIVO });
+      }
+    }
     if (paquete === "basico") {
       const excluidas = row.datos_completos?.seccionesExcluidas || [];
       SECCIONES_EXCLUSIVAS_PREMIUM.forEach(seccionId => {
@@ -5835,6 +5887,7 @@ export default function App() {
     if (paquete === "deluxe") {
       filas.push({ clave: "pases", nombre: "Pases", tipo: "incluido" });
       filas.push({ clave: "pdf", nombre: "PDF de Regalo", tipo: "incluido" });
+      filas.push({ clave: "album", nombre: "Álbum en vivo", tipo: "incluido" });
     } else {
       if (row.pases_pagado && !tieneClave("pases")) filas.push({ clave: "pases", nombre: "Pases", tipo: "legacy" });
       if (row.pdf_pagado && !tieneClave("pdf")) filas.push({ clave: "pdf", nombre: "PDF de Regalo", tipo: "legacy" });
@@ -5884,7 +5937,9 @@ export default function App() {
       const excluidas = base.seccionesExcluidas || [];
       return {
         ...base,
-        seccionesExcluidas: activar ? excluidas.filter(s => s !== seccionId) : Array.from(new Set([...excluidas, seccionId]))
+        seccionesExcluidas: activar ? excluidas.filter(s => s !== seccionId) : Array.from(new Set([...excluidas, seccionId])),
+        // Álbum en vivo también necesita su marcador (ver templates.ts, albumPuedeMostrarse).
+        ...(seccionId === "album" ? { albumDesbloqueado: activar } : {})
       } as InvitacionDatos;
     }
     return null;
@@ -6470,12 +6525,13 @@ export default function App() {
   // toggles independientes que se podían dejar todos abiertos a la vez (lo que hacía que la
   // fila creciera con 3 bloques apilados) -- ahora son pestañas mutuamente excluyentes de UNA
   // sola ficha por cliente, igual que pidió el usuario ("que sea fácil de usar y ver").
-  type PestanaCliente = "pagos" | "mensajes" | "confirmaciones" | "acceso";
+  type PestanaCliente = "pagos" | "mensajes" | "confirmaciones" | "acceso" | "album";
   const pestanaClienteDe = (row: InvitacionGuardadaRow): PestanaCliente | null => {
     if (invitacionPagosExpandidaId === row.id) return "pagos";
     if (invitacionMensajesExpandidaId === row.id) return "mensajes";
     if (invitacionExpandidaId === row.id) return "confirmaciones";
     if (invitacionAccesoExpandidaId === row.id) return "acceso";
+    if (invitacionAlbumExpandidaId === row.id) return "album";
     return null;
   };
   const cerrarFichaCliente = (row: InvitacionGuardadaRow) => {
@@ -6483,6 +6539,7 @@ export default function App() {
     if (invitacionMensajesExpandidaId === row.id) setInvitacionMensajesExpandidaId(null);
     if (invitacionExpandidaId === row.id) setInvitacionExpandidaId(null);
     if (invitacionAccesoExpandidaId === row.id) setInvitacionAccesoExpandidaId(null);
+    if (invitacionAlbumExpandidaId === row.id) setInvitacionAlbumExpandidaId(null);
   };
   const abrirPestanaCliente = (row: InvitacionGuardadaRow, pestana: PestanaCliente) => {
     if (pestanaClienteDe(row) === pestana) {
@@ -6497,10 +6554,48 @@ export default function App() {
     if (invitacionMensajesExpandidaId === row.id && pestana !== "mensajes") setInvitacionMensajesExpandidaId(null);
     if (invitacionExpandidaId === row.id && pestana !== "confirmaciones") setInvitacionExpandidaId(null);
     if (invitacionAccesoExpandidaId === row.id && pestana !== "acceso") setInvitacionAccesoExpandidaId(null);
+    if (invitacionAlbumExpandidaId === row.id && pestana !== "album") setInvitacionAlbumExpandidaId(null);
     if (pestana === "pagos") togglePagosInvitacion(row, true);
     else if (pestana === "mensajes") setInvitacionMensajesExpandidaId(row.id);
     else if (pestana === "confirmaciones") toggleConfirmacionesInvitacion(row, true);
+    else if (pestana === "album") { setInvitacionAlbumExpandidaId(row.id); cargarAlbumInvitacion(row.id); }
     else setInvitacionAccesoExpandidaId(row.id);
+  };
+
+  // Carga las fotos del "Álbum en vivo" de una invitación (lectura admin, vía /api/admin/album con
+  // la service_role key, detrás del Basic Auth del editor).
+  const cargarAlbumInvitacion = async (invitacionId: string) => {
+    setAlbumCargandoId(invitacionId);
+    try {
+      const resp = await fetch(`/api/admin/album?invitacion_id=${encodeURIComponent(invitacionId)}`);
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok) throw new Error((data && data.error) || `Error ${resp.status}`);
+      setAlbumPorInvitacion(prev => ({ ...prev, [invitacionId]: Array.isArray(data) ? data : [] }));
+    } catch (err: any) {
+      mostrarToast("No se pudo cargar el álbum: " + err.message, "error");
+    } finally {
+      setAlbumCargandoId(null);
+    }
+  };
+
+  // Quita una foto del álbum en vivo. Solo borra la fila en la base: el archivo de Cloudinary se
+  // queda (v1, igual que lo acordado en el encargo). Pide confirmación con el modal de siempre.
+  const handleBorrarFotoAlbum = (invitacionId: string, foto: { id: string; url: string }) => {
+    setConfirmModal({
+      titulo: "Quitar foto del álbum",
+      mensaje: "La foto dejará de verse en esta invitación. El archivo en Cloudinary no se borra. ¿Quitarla?",
+      onAceptar: async () => {
+        try {
+          const resp = await fetch(`/api/admin/album?id=${encodeURIComponent(foto.id)}`, { method: "DELETE" });
+          const data = await resp.json().catch(() => null);
+          if (!resp.ok) throw new Error((data && data.error) || `Error ${resp.status}`);
+          setAlbumPorInvitacion(prev => ({ ...prev, [invitacionId]: (prev[invitacionId] || []).filter(f => f.id !== foto.id) }));
+          mostrarToast("Foto quitada del álbum", "success");
+        } catch (err: any) {
+          mostrarToast("No se pudo quitar la foto: " + err.message, "error");
+        }
+      }
+    });
   };
 
   const handleAdministrarCliente = (row: InvitacionGuardadaRow) => {
@@ -9056,7 +9151,7 @@ export default function App() {
                         <span className="text-[10px] text-slate-500 block mt-0.5">Apaga las secciones que no desees incluir en el link final</span>
                       </div>
                       <button
-                        onClick={() => setDatos({ ...datos, seccionesExcluidas: [] })}
+                        onClick={() => setDatos({ ...datos, seccionesExcluidas: [], albumDesbloqueado: true })}
                         className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 transition bg-white px-2.5 py-1 rounded-lg border border-slate-200 shadow-xs cursor-pointer hover:border-slate-300"
                       >
                         🔄 Habilitar Todas
@@ -9064,7 +9159,7 @@ export default function App() {
                     </div>
                     <SeccionesToggleList
                       secciones={["apertura", ...getOrdenSeccionesEfectivo(datos.paquete, datos.ordenSecciones), "cierre"]}
-                      seccionesExcluidas={datos.seccionesExcluidas || []}
+                      seccionesExcluidas={seccionesExcluidasVistaEditor(datos)}
                       onToggle={toggleSeccion}
                       onMover={moverSeccion}
                       paquete={datos.paquete}
@@ -11895,6 +11990,7 @@ export default function App() {
                           { id: "mensajes" as const, label: "💬 Mensajes" },
                           { id: "confirmaciones" as const, label: `👥 Confirmaciones${confirmacionesPorInvitacion[row.id] ? ` · ${confirmacionesPorInvitacion[row.id].length}` : ""}` },
                           { id: "acceso" as const, label: row.bloqueada ? "🔒 Acceso (apagado)" : "🔒 Vigencia y acceso" },
+                          { id: "album" as const, label: `📸 Álbum${albumPorInvitacion[row.id] ? ` · ${albumPorInvitacion[row.id].length}` : ""}` },
                         ]).map(tab => (
                           <button
                             key={tab.id}
@@ -11905,6 +12001,28 @@ export default function App() {
                           </button>
                         ))}
                       </div>
+
+                      {invitacionAlbumExpandidaId === row.id && (() => {
+                        const fotosAlbum = albumPorInvitacion[row.id];
+                        return (
+                          <div className="mt-3 pt-3 border-t border-slate-200/60 space-y-2">
+                            <p className="text-[10px] text-slate-500">Fotos que los invitados subieron desde el link de esta invitación. Quitar una foto la oculta de la invitación (el archivo en Cloudinary se queda). {fotosAlbum ? `${fotosAlbum.length} de 100.` : ""}</p>
+                            {albumCargandoId === row.id && !fotosAlbum && <p className="text-[11px] text-slate-400">Cargando álbum…</p>}
+                            {fotosAlbum && fotosAlbum.length === 0 && <p className="text-[11px] text-slate-400">Todavía no hay fotos en el álbum de esta invitación.</p>}
+                            {fotosAlbum && fotosAlbum.length > 0 && (
+                              <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                                {fotosAlbum.map(foto => (
+                                  <div key={foto.id} className="relative">
+                                    <img src={foto.url} alt="Foto del álbum" loading="lazy" className="w-full aspect-square object-cover rounded-lg border border-slate-200" />
+                                    <button onClick={() => handleBorrarFotoAlbum(row.id, foto)} className="absolute top-1 right-1 px-1.5 py-0.5 bg-red-600 hover:bg-red-700 text-white text-[9px] font-bold rounded shadow">Quitar</button>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                            <button onClick={() => cargarAlbumInvitacion(row.id)} className="text-[10px] font-bold text-indigo-600 hover:underline">⟳ Recargar álbum</button>
+                          </div>
+                        );
+                      })()}
 
                       {invitacionAccesoExpandidaId === row.id && (
                         <div className="mt-3 pt-3 border-t border-slate-200/60 space-y-3">

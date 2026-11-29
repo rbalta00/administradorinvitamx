@@ -67,6 +67,12 @@ export interface InvitacionDatos {
    *  de familia muestra un QR de check-in en generarHTMLFinal (ver mostrarPaseFijo en
    *  templates.ts) que apunta a /?checkin=1&iid=...&fam=... */
   controlAccesoQR?: boolean;
+  /** "Álbum en vivo" a la carta (2026-11-29, ver sección "album" en templates.ts): la sección
+   *  viene incluida sin costo solo en Premium (llave interna "deluxe"). En Básico/Estándar se
+   *  activa únicamente cuando la clienta compra el complemento "seccion-suelta:album" o el admin
+   *  la prende a mano -- en ambos casos este flag queda en true. Invitaciones guardadas antes de
+   *  esta función no lo tienen, y por eso quedan sin álbum aunque su paquete no sea Premium. */
+  albumDesbloqueado?: boolean;
   bgImages?: Record<string, string>;
   /** Fondos "listos" de galería elegidos por EVENTO (2026-11-22, ver `fondosListos.ts` y
    *  `resolverFondoEfectivo` en templates.ts) -- a diferencia de `bgImages` (subido a mano,
