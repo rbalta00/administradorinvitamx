@@ -45,6 +45,22 @@ export function construirQueryMapa(lugar: string, direccion: string): string {
     .join(", ");
 }
 
+/** Pausa de cortesía entre consultas de la cadena de respaldo (política de uso de Nominatim). */
+const PAUSA_ENTRE_CONSULTAS_MS = 350;
+
+/** Cadena de consultas de respaldo, en orden de prioridad y sin repetidos:
+ *  1) "lugar, dirección" (la consulta completa de siempre), 2) "lugar" solo, 3) "dirección" sola.
+ *  Nominatim no encuentra algunas direcciones completas (p. ej. "s/n" o abreviaturas), pero sí el
+ *  nombre del lugar; por eso se prueba cada parte por separado si la consulta completa no da nada. */
+export function construirQueriesMapa(lugar: string, direccion: string): string[] {
+  const candidatas = [
+    construirQueryMapa(lugar, direccion),
+    (lugar || "").trim(),
+    (direccion || "").trim()
+  ];
+  return candidatas.filter((q, i) => q && candidatas.indexOf(q) === i);
+}
+
 /** Coordenadas (lat, lon) del primer resultado de Nominatim, o null. */
 async function geocodificar(query: string): Promise<{ lat: number; lon: number } | null> {
   const resp = await fetch(
@@ -151,14 +167,28 @@ async function componerImagenMapa(lat: number, lon: number): Promise<File> {
   return new File([blob], "mapa-ubicacion.png", { type: "image/png" });
 }
 
-/** Un intento completo sin límite de tiempo: geocodificar → componer → subir. Null ante cualquier falla. */
+/** Un intento completo sin límite de tiempo: geocodificar (con cadena de respaldo) → componer → subir.
+ *  Null ante cualquier falla. */
 async function generarImagenMapa(
-  query: string,
+  lugar: string,
+  direccion: string,
   subir: (file: File) => Promise<string>,
   control: { cancelado: boolean }
 ): Promise<string | null> {
   try {
-    const coords = await geocodificar(query);
+    let coords: { lat: number; lon: number } | null = null;
+    const consultas = construirQueriesMapa(lugar, direccion);
+    for (let i = 0; i < consultas.length && !coords; i++) {
+      if (control.cancelado) return null;
+      if (i > 0) await new Promise(resolve => setTimeout(resolve, PAUSA_ENTRE_CONSULTAS_MS));
+      if (control.cancelado) return null;
+      try {
+        coords = await geocodificar(consultas[i]);
+      } catch {
+        // Un fallo de red en una consulta no cancela el resto de la cadena.
+        coords = null;
+      }
+    }
     if (!coords || control.cancelado) return null;
     const file = await componerImagenMapa(coords.lat, coords.lon);
     if (control.cancelado) return null;
@@ -187,7 +217,7 @@ export async function generarImagenMapaConLimite(
       resolve(null);
     }, limiteMs);
   });
-  const resultado = await Promise.race([generarImagenMapa(query, subir, control), limite]);
+  const resultado = await Promise.race([generarImagenMapa(lugar, direccion, subir, control), limite]);
   if (timer) clearTimeout(timer);
   return resultado;
 }
