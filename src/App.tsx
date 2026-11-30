@@ -46,6 +46,7 @@ import { FotoLista, FOTOS_LISTAS } from "./fotosListas";
 import { sanearFotosListas, sanearFondosListos, fotosListasEfectivas, fondosListosEfectivos } from "./creativos";
 import EditorCreativos from "./EditorCreativos";
 import PanelAcomodoMesas from "./PanelAcomodoMesas";
+import { resolverMapasUbicacion, mapasCambiaron } from "./mapaUbicacion";
 import {
   mesasDeDatos, crearMesas, renombrarMesa, cambiarLugaresMesa, borrarMesa, familiasEnMesa,
   asignarMesaFamilia, pasesActivosEnInvitacion, resumenAcomodo, generarHTMLAcomodoImprimible
@@ -618,7 +619,11 @@ const SUB_KEY_MAP: Record<string, string> = {
   hora: "ho",
   direccion: "di",
   maps: "ma",
-  evento: "ev"
+  evento: "ev",
+  // Imagen de mapa de ceremonia/recepción (2026-11-30) -- ver src/mapaUbicacion.ts. Sin alias,
+  // la URL de Cloudinary y su texto fuente viajarían completos en cada link `d`.
+  mapaImg: "mi",
+  mapaImgFuente: "mf"
 };
 
 const REVERSE_KEY_MAP: Record<string, string> = {};
@@ -2698,8 +2703,8 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
     nombre: nombreQuinceanera.trim() || base.nombre,
     fecha: form.fecha,
     mensajeBienvenida: form.mensajeBienvenida,
-    ceremonia: { lugar: form.ceremoniaLugar, hora: form.ceremoniaHora, direccion: form.ceremoniaDireccion, maps: form.ceremoniaMaps },
-    recepcion: { lugar: form.recepcionLugar, hora: form.recepcionHora, direccion: form.recepcionDireccion, maps: form.recepcionMaps },
+    ceremonia: { lugar: form.ceremoniaLugar, hora: form.ceremoniaHora, direccion: form.ceremoniaDireccion, maps: form.ceremoniaMaps, mapaImg: base.ceremonia?.mapaImg, mapaImgFuente: base.ceremonia?.mapaImgFuente },
+    recepcion: { lugar: form.recepcionLugar, hora: form.recepcionHora, direccion: form.recepcionDireccion, maps: form.recepcionMaps, mapaImg: base.recepcion?.mapaImg, mapaImgFuente: base.recepcion?.mapaImgFuente },
     itinerario: form.itinerario.filter(i => i.hora || i.evento),
     dressCode: form.dressCode,
     padres: form.padres.filter(p => p.trim()),
@@ -2858,7 +2863,9 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
       // Solo las secciones que este formulario muestra como interruptor (visibles) las decide la
       // clienta; cualquier otra exclusión de la invitación (p. ej. familia/regalos en un Básico
       // que no las compró) se conserva tal cual.
-      const actualizado = construirDatosDesdeFormulario(base);
+      // Imagen de mapa de ceremonia/recepción: se resuelve aquí, al guardar (ver mapaUbicacion.ts).
+      // Nunca bloquea ni falla el guardado: sin imagen se guarda igual que antes.
+      const actualizado = await resolverMapasUbicacion(construirDatosDesdeFormulario(base), subirImagenPublica);
       const { error: errUpdate } = await window.supabaseClient
         .from("invitaciones")
         .update({
@@ -5655,7 +5662,19 @@ export default function App() {
   const ejecutarGuardadoYObtenerCodigo = async (): Promise<string | null> => {
     const finalLink = getShareUrl();
     try {
-      const row = await guardarEnSupabase(datos, temaActual, finalLink, supabaseRowId, usuarioActual);
+      // Imagen de mapa de ceremonia/recepción, generada al guardar (ver src/mapaUbicacion.ts).
+      // Tope de ~8s por lugar; si falla o tarda, se guarda sin imagen, igual que siempre.
+      const datosConMapas = await resolverMapasUbicacion(datos, subirImagenPublica);
+      if (mapasCambiaron(datos, datosConMapas)) {
+        // Se reflejan en el editor solo los campos de mapa, para no pisar lo que el admin
+        // siga escribiendo mientras se generó la imagen.
+        setDatos(prev => ({
+          ...prev,
+          ceremonia: { ...prev.ceremonia, mapaImg: datosConMapas.ceremonia.mapaImg, mapaImgFuente: datosConMapas.ceremonia.mapaImgFuente },
+          recepcion: { ...prev.recepcion, mapaImg: datosConMapas.recepcion.mapaImg, mapaImgFuente: datosConMapas.recepcion.mapaImgFuente }
+        }));
+      }
+      const row = await guardarEnSupabase(datosConMapas, temaActual, finalLink, supabaseRowId, usuarioActual);
       let codigoResultante = datos.codigoCorto || null;
       if (row?.id) {
         setSupabaseRowId(row.id);

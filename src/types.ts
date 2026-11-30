@@ -27,12 +27,22 @@ export interface InvitacionDatos {
     hora: string;
     direccion: string;
     maps: string;
+    /** Imagen estática del mapa del lugar (URL de Cloudinary), generada al guardar -- ver
+     *  src/mapaUbicacion.ts. Opcional: invitaciones viejas no la tienen y se ven igual que antes. */
+    mapaImg?: string;
+    /** Texto exacto ("lugar, dirección") del que salió `mapaImg`. Si ya no coincide con el
+     *  lugar/dirección actuales, la imagen se regenera en el siguiente guardado. */
+    mapaImgFuente?: string;
   };
   recepcion: {
     lugar: string;
     hora: string;
     direccion: string;
     maps: string;
+    /** Ver `ceremonia.mapaImg`. */
+    mapaImg?: string;
+    /** Ver `ceremonia.mapaImgFuente`. */
+    mapaImgFuente?: string;
   };
   itinerario: Array<{
     hora: string;

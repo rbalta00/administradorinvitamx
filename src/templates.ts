@@ -706,6 +706,17 @@ export function resolverFondoEfectivo(datos: InvitacionDatos, tema: TemaConfig):
   return datos.bgImages?.[tema.id];
 }
 
+/** Bloque de imagen de mapa para ceremonia/recepción (2026-11-30). Vacío si el lugar no tiene
+ *  `mapaImg`, así las invitaciones sin imagen generan exactamente el mismo HTML de siempre. Va
+ *  por encima del botón "Ver mapa" y apunta al mismo destino que ese botón; si no hay link de
+ *  Maps guardado, apunta a una búsqueda de Google Maps con lugar + dirección. */
+function bloqueMapaImagen(venue: { lugar: string; direccion: string; maps: string; mapaImg?: string }, alt: string): string {
+  if (!venue.mapaImg) return "";
+  const busqueda = [venue.lugar, venue.direccion].map(s => (s || "").trim()).filter(Boolean).join(", ");
+  const destino = venue.maps || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(busqueda)}`;
+  return `<a href="${destino}" target="_blank" rel="noopener" class="block mb-4 rounded-2xl overflow-hidden shadow-md"><img src="${venue.mapaImg}" alt="${alt}" loading="lazy" class="w-full h-auto block" style="aspect-ratio:16/10;object-fit:cover;border-radius:1rem"></a>`;
+}
+
 export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opciones?: { esDemoDeCatalogo?: boolean; esVistaPreviaEditor?: boolean; paraExportarPDF?: boolean; soloPortada?: boolean }): string {
   const esDemoDeCatalogo = opciones?.esDemoDeCatalogo === true;
   const paraExportarPDF = opciones?.paraExportarPDF === true;
@@ -1890,7 +1901,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
           </div>
         </div>
 
-        ${datos.ceremonia.maps ? `
+        ${bloqueMapaImagen(datos.ceremonia, tf.verMapa)}${datos.ceremonia.maps ? `
         <a href="${datos.ceremonia.maps}" target="_blank" class="inline-flex items-center gap-1.5 px-6 py-2.5 bg-accent text-white text-xs font-semibold uppercase tracking-wider rounded-full shadow-md hover:bg-accent/95 transition transform active:scale-95">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
           ${tf.verMapa}
@@ -1927,7 +1938,7 @@ export function generarHTMLFinal(datos: InvitacionDatos, tema: TemaConfig, opcio
           </div>
         </div>
 
-        ${datos.recepcion.maps ? `
+        ${bloqueMapaImagen(datos.recepcion, tf.verMapa)}${datos.recepcion.maps ? `
         <a href="${datos.recepcion.maps}" target="_blank" class="inline-flex items-center gap-1.5 px-6 py-2.5 bg-accent text-white text-xs font-semibold uppercase tracking-wider rounded-full shadow-md hover:bg-accent/95 transition transform active:scale-95">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
           ${tf.verMapa}
