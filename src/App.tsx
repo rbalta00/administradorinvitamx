@@ -2556,11 +2556,30 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
         // trae esta invitación en particular).
         const temaBase = temas.find(t => t.id === dc.tema) || temaRespaldo;
         setTemaCliente(resolverTemaEfectivo(dc as InvitacionDatos, temaBase));
-        setBgImageCliente((dc.bgImages && dc.bgImages[temaBase.id]) || null);
         const paqueteDelCliente = (dc.paquete as "basico" | "premium" | "deluxe") || "basico";
+        // Fondos compartidos de tema (2026-11-30): la fila de configuración global (FONDOS_ROW_ID,
+        // columna `fondos_personalizados`) es la misma que carga el editor al arrancar. Solo lectura,
+        // y aislada en su propio try/catch: si falla o no trae nada, la previa se queda sin fondo,
+        // exactamente como antes, sin mostrarle ningún error a la clienta.
+        let fondosCompartidos: Record<string, string> | null = null;
+        try {
+          const { data: filaFondos, error: errFondos } = await window.supabaseClient
+            .from("invitaciones")
+            .select("fondos_personalizados")
+            .eq("id", FONDOS_ROW_ID)
+            .maybeSingle();
+          const fondosLeidos = filaFondos?.fondos_personalizados;
+          if (!errFondos && fondosLeidos && typeof fondosLeidos === "object") {
+            fondosCompartidos = fondosLeidos as Record<string, string>;
+          }
+        } catch { /* sin fondos compartidos: la previa se queda sin fondo de tema */ }
         // Base para la vista previa en vivo (ver datosBaseCliente arriba). Solo se usa para
         // armar el HTML de la previa; el guardado real sigue leyendo la fila fresca en handleEnviar.
-        setDatosBaseCliente({ ...datosDefault[paqueteDelCliente], ...dc } as InvitacionDatos);
+        // Misma precedencia que el editor (cargarFondosDesdeSupabase): el fondo compartido gana.
+        const datosBaseSinFondos = { ...datosDefault[paqueteDelCliente], ...dc } as InvitacionDatos;
+        const bgImagesMezclados = { ...(datosBaseSinFondos.bgImages || {}), ...(fondosCompartidos || {}) };
+        setBgImageCliente(bgImagesMezclados[temaBase.id] || null);
+        setDatosBaseCliente({ ...datosBaseSinFondos, bgImages: bgImagesMezclados } as InvitacionDatos);
         setTemaBaseCliente(temaBase);
         setMaxFotos(paquetes[paqueteDelCliente]?.maxFotos || 4);
         // Secciones EFECTIVAMENTE incluidas en ESTA invitación (2026-11-29), con la misma regla que
