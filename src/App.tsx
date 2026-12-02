@@ -34,7 +34,10 @@ import {
   ChevronRight,
   Camera,
   ScanLine,
-  Headset
+  Headset,
+  Minus,
+  Maximize2,
+  Minimize2
 } from "lucide-react";
 import jsQR from "jsqr";
 import { createClient } from "@supabase/supabase-js";
@@ -5044,6 +5047,19 @@ export default function App() {
   // Supabase, para poder reabrirlas y seguir editándolas, borrarlas, o marcar hasta cuándo
   // deben quedarse activas (bookkeeping propio del admin, ver InvitacionGuardadaRow).
   const [mostrarMisInvitaciones, setMostrarMisInvitaciones] = useState(false);
+  // Estado de ventana del modal "Mis Invitaciones": normal | maximizada | minimizada.
+  // "minimizada" solo oculta el overlay (sigue montado: no se pierden lista, pestaña, filtros ni scroll)
+  // y muestra un dock flotante para restaurarlo.
+  const [ventanaMisInvitaciones, setVentanaMisInvitaciones] = useState<"normal" | "maximizada" | "minimizada">("normal");
+  // Tamaño en que estaba el modal antes de minimizarlo, para restaurarlo igual.
+  const [tamanoMisInvitacionesAntesDeMinimizar, setTamanoMisInvitacionesAntesDeMinimizar] = useState<"normal" | "maximizada">("normal");
+  // Al cerrar el modal (X o cualquier acción que lo cierra) la siguiente apertura arranca en tamaño normal.
+  useEffect(() => {
+    if (!mostrarMisInvitaciones) {
+      setVentanaMisInvitaciones("normal");
+      setTamanoMisInvitacionesAntesDeMinimizar("normal");
+    }
+  }, [mostrarMisInvitaciones]);
   const [cargandoMisInvitaciones, setCargandoMisInvitaciones] = useState(false);
   // Bug real reportado 2026-11-21: cuando cargarListaInvitaciones fallaba (ej. un 401 del
   // middleware, que hace que resp.json() truene), listaInvitaciones se quedaba en [] y el modal
@@ -8946,6 +8962,11 @@ export default function App() {
           {/* Grupo 3: paneles de navegación */}
           <button
             onClick={() => {
+              // Si ya está abierta pero minimizada, solo se restaura (misma pestaña, filtros y scroll).
+              if (mostrarMisInvitaciones) {
+                setVentanaMisInvitaciones(tamanoMisInvitacionesAntesDeMinimizar);
+                return;
+              }
               setMostrarMisInvitaciones(true);
               setPestanaListaInvitaciones("activas");
               cargarListaInvitaciones();
@@ -11866,8 +11887,18 @@ export default function App() {
       )}
 
       {mostrarMisInvitaciones && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 w-[95vw] max-w-6xl shadow-2xl animate-scaleIn max-h-[94vh] overflow-y-auto">
+        <div
+          className={`fixed inset-0 z-[110] flex items-center justify-center bg-slate-900/60 backdrop-blur-xs ${
+            ventanaMisInvitaciones === "maximizada" ? "p-0" : "p-3"
+          } ${ventanaMisInvitaciones === "minimizada" ? "invisible pointer-events-none" : ""}`}
+        >
+          <div
+            className={
+              ventanaMisInvitaciones === "maximizada"
+                ? "bg-white border border-slate-200 p-6 w-full h-[100dvh] shadow-2xl animate-scaleIn overflow-y-auto"
+                : "bg-white border border-slate-200 rounded-3xl p-6 w-[95vw] max-w-6xl shadow-2xl animate-scaleIn max-h-[94vh] overflow-y-auto"
+            }
+          >
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-lg font-extrabold text-slate-900">📋 Mis Invitaciones</h3>
               <div className="flex items-center gap-2">
@@ -11912,6 +11943,31 @@ export default function App() {
                   className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition flex items-center gap-1.5"
                 >
                   <UserPlus className="w-3.5 h-3.5" /> Nuevo Cliente
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTamanoMisInvitacionesAntesDeMinimizar(ventanaMisInvitaciones === "maximizada" ? "maximizada" : "normal");
+                    setVentanaMisInvitaciones("minimizada");
+                  }}
+                  title="Minimizar: guarda esta ventana en un botón abajo a la izquierda sin cerrarla (conserva pestaña, filtros y scroll)"
+                  aria-label="Minimizar"
+                  className="p-1 hover:bg-slate-100 rounded-lg transition"
+                >
+                  <Minus className="w-5 h-5 text-slate-600" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setVentanaMisInvitaciones(ventanaMisInvitaciones === "maximizada" ? "normal" : "maximizada")}
+                  title={ventanaMisInvitaciones === "maximizada" ? "Restaurar el tamaño normal" : "Maximizar a pantalla completa"}
+                  aria-label={ventanaMisInvitaciones === "maximizada" ? "Restaurar" : "Maximizar"}
+                  className="p-1 hover:bg-slate-100 rounded-lg transition"
+                >
+                  {ventanaMisInvitaciones === "maximizada" ? (
+                    <Minimize2 className="w-5 h-5 text-slate-600" />
+                  ) : (
+                    <Maximize2 className="w-5 h-5 text-slate-600" />
+                  )}
                 </button>
                 <button
                   onClick={() => setMostrarMisInvitaciones(false)}
@@ -12024,7 +12080,7 @@ export default function App() {
                 {busquedaInvitaciones.trim() ? "Ninguna invitación coincide con tu búsqueda." : "Ninguna invitación coincide con estos filtros."}
               </p>
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-3 overflow-x-auto">
                 {invitacionesFiltradas.map((row) => {
                   const tema = temas.find(t => t.id === row.tema_elegido);
                   const vigenciaVencida = !!row.activo_hasta && new Date(row.activo_hasta).getTime() < Date.now();
@@ -12893,6 +12949,17 @@ export default function App() {
             </div>
           </div>
         </div>
+      )}
+
+      {mostrarMisInvitaciones && ventanaMisInvitaciones === "minimizada" && (
+        <button
+          type="button"
+          onClick={() => setVentanaMisInvitaciones(tamanoMisInvitacionesAntesDeMinimizar)}
+          title="Restaurar Mis Invitaciones (misma pestaña, filtros y scroll)"
+          className="fixed bottom-4 left-4 z-[105] px-4 py-2.5 bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold rounded-full shadow-2xl flex items-center gap-2 transition cursor-pointer"
+        >
+          📋 Mis Invitaciones <Maximize2 className="w-3.5 h-3.5" />
+        </button>
       )}
 
       {mostrarPanelInvitamx && (
