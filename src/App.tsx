@@ -2234,8 +2234,7 @@ const SeccionesToggleList = memo(({ secciones, seccionesExcluidas, onToggle, onM
         return (
           <div
             key={secName}
-            onClick={() => onToggle(secName)}
-            className={`flex items-center justify-between p-2 rounded-lg border transition cursor-pointer select-none ${isEnabled ? 'bg-emerald-50/50 border-emerald-200 hover:bg-emerald-50' : 'bg-slate-100/50 border-slate-200 opacity-60 hover:bg-slate-100'}`}
+            className={`flex items-center justify-between p-2 rounded-lg border transition select-none ${isEnabled ? 'bg-emerald-50/50 border-emerald-200 hover:bg-emerald-50' : 'bg-slate-100/50 border-slate-200 opacity-60 hover:bg-slate-100'}`}
           >
             <span className="flex items-center gap-1.5 flex-wrap min-w-0">
               <span className={`text-[11px] font-bold ${isEnabled ? 'text-emerald-900' : 'text-slate-500'}`}>
@@ -2257,7 +2256,7 @@ const SeccionesToggleList = memo(({ secciones, seccionesExcluidas, onToggle, onM
                 <div className="flex items-center gap-0.5 mr-0.5">
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); onMover(secName, -1); }}
+                    onClick={() => onMover(secName, -1)}
                     disabled={idxMovible <= 0}
                     className="p-0.5 rounded text-slate-400 hover:text-indigo-600 hover:bg-white disabled:opacity-25 disabled:hover:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition"
                     title="Mover arriba"
@@ -2266,7 +2265,7 @@ const SeccionesToggleList = memo(({ secciones, seccionesExcluidas, onToggle, onM
                   </button>
                   <button
                     type="button"
-                    onClick={(e) => { e.stopPropagation(); onMover(secName, 1); }}
+                    onClick={() => onMover(secName, 1)}
                     disabled={idxMovible === -1 || idxMovible >= movibles.length - 1}
                     className="p-0.5 rounded text-slate-400 hover:text-indigo-600 hover:bg-white disabled:opacity-25 disabled:hover:text-slate-400 disabled:hover:bg-transparent disabled:cursor-not-allowed cursor-pointer transition"
                     title="Mover abajo"
@@ -2275,12 +2274,23 @@ const SeccionesToggleList = memo(({ secciones, seccionesExcluidas, onToggle, onM
                   </button>
                 </div>
               )}
-              <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${isEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
-                {isEnabled ? "ON" : "OFF"}
-              </span>
-              <div className={`w-8 h-4.5 rounded-full p-0.5 transition-colors duration-200 ease-in-out ${isEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}>
-                <div className={`w-3.5 h-3.5 rounded-full bg-white shadow-xs transform duration-200 ease-in-out ${isEnabled ? 'translate-x-3.5' : 'translate-x-0'}`}></div>
-              </div>
+              {/* Control dedicado de encendido/apagado: único elemento que alterna la sección
+                  (antes toda la fila era clicable, y las flechas de arriba tenían que frenar
+                  la propagación). Las flechas quedan libres, con su sola función. */}
+              <button
+                type="button"
+                onClick={() => onToggle(secName)}
+                aria-pressed={isEnabled}
+                title={isEnabled ? "Apagar esta sección" : "Prender esta sección"}
+                className="flex items-center gap-1.5 cursor-pointer"
+              >
+                <span className={`text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded ${isEnabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
+                  {isEnabled ? "ON" : "OFF"}
+                </span>
+                <div className={`w-8 h-4.5 rounded-full p-0.5 transition-colors duration-200 ease-in-out ${isEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}>
+                  <div className={`w-3.5 h-3.5 rounded-full bg-white shadow-xs transform duration-200 ease-in-out ${isEnabled ? 'translate-x-3.5' : 'translate-x-0'}`}></div>
+                </div>
+              </button>
             </div>
           </div>
         );
@@ -12306,12 +12316,18 @@ export default function App() {
                       {/* Renglón compacto -- un solo clic expande/colapsa el detalle completo
                           (pedido 2026-11-19: con 200+ invitaciones activas, mostrar cada una como
                           tarjeta grande siempre abierta se vuelve lento e inmanejable). */}
-                      <button
-                        type="button"
-                        onClick={() => setInvitacionFilaExpandidaId(prev => prev === row.id ? null : row.id)}
-                        className="w-full flex items-center gap-2 flex-wrap text-left px-4 py-2.5 cursor-pointer"
-                      >
-                        {expandida ? <ChevronDown className="w-3.5 h-3.5 text-slate-400 shrink-0" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-400 shrink-0" />}
+                      <div className="w-full flex items-center gap-2 flex-wrap text-left px-4 py-2.5">
+                        {/* Único control que expande/colapsa la fila (antes todo el renglón era un
+                            botón, y eso competía con cualquier acción que hubiera adentro). */}
+                        <button
+                          type="button"
+                          onClick={() => setInvitacionFilaExpandidaId(prev => prev === row.id ? null : row.id)}
+                          aria-expanded={expandida}
+                          title={expandida ? "Ocultar detalle" : "Ver detalle"}
+                          className="shrink-0 p-0.5 -ml-0.5 rounded hover:bg-slate-200 cursor-pointer"
+                        >
+                          {expandida ? <ChevronDown className="w-3.5 h-3.5 text-slate-500" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-500" />}
+                        </button>
                         <span className="shrink-0" title={TIPOS_EVENTO.find(t => t.id === tipoEventoDeFila(row))?.label}>{iconoEventoFila}</span>
                         <span className="text-sm font-bold text-slate-900 truncate">{nombreReal(row.nombre_quinceanera) || "Sin nombre"}</span>
                         {row.clientes?.folio != null && (
@@ -12339,7 +12355,7 @@ export default function App() {
                         ) : vigenciaVencida ? (
                           <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9px] font-bold uppercase whitespace-nowrap">Vigencia vencida</span>
                         ) : null}
-                      </button>
+                      </div>
 
                       {expandida && (
                       <div className="px-4 pb-4">
