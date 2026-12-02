@@ -5214,6 +5214,9 @@ export default function App() {
   // pagos/mensajes/confirmaciones/acceso, links de la clienta) -- cada renglón empieza
   // colapsado a una sola línea para que la lista siga siendo manejable con 200+ invitaciones.
   const [invitacionFilaExpandidaId, setInvitacionFilaExpandidaId] = useState<string | null>(null);
+  // Ficha "Enviar formulario" de una invitación (ofrece siempre las dos opciones: WhatsApp a la
+  // clienta y copiar el link), abierta por id de fila. Solo presentación.
+  const [formularioEnvioAbiertoId, setFormularioEnvioAbiertoId] = useState<string | null>(null);
 
   // Estado para el "Dashboard de Ingresos": totales y desglose histórico de ingresos, aparte
   // del detalle por-invitación que ya vive en "Mis Invitaciones". Usa la tabla `abonos`
@@ -6708,12 +6711,12 @@ export default function App() {
   // capture todo a mano.
   const handleEnviarFormularioDatos = (row: InvitacionGuardadaRow) => {
     if (!row.telefono_whatsapp?.trim()) {
-      mostrarToast("Esta invitación no tiene un número de WhatsApp guardado", "error");
+      mostrarToast("Esta invitación no tiene un número de WhatsApp guardado. Usa «Copiar link» y envíalo a mano.", "error");
       return;
     }
     const numeroLimpio = row.telefono_whatsapp.replace(/[^0-9]/g, "");
     const urlFormulario = urlFormularioDatos(row);
-    const msg = `¡Hola! 🌸 Para seguir con tu invitación de XV Años de *${nombreReal(row.nombre_quinceanera) || "tu evento"}*, por favor llena tus datos y sube tus fotos en este link:\n${urlFormulario}`;
+    const msg = `¡Hola! Te comparto el formulario para registrar los datos de tu invitación:\n${urlFormulario}`;
     window.open(`https://api.whatsapp.com/send?phone=${numeroLimpio}&text=${encodeURIComponent(msg)}`, "_blank");
   };
 
@@ -12479,8 +12482,29 @@ export default function App() {
                           <span className="flex-1 min-w-0 text-[10px] text-slate-500 truncate font-mono">{linkFormularioFila}</span>
                           <button onClick={() => copiarLinkClienta(linkFormularioFila)} className="shrink-0 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded text-[10px] font-bold transition">Copiar</button>
                           <button onClick={() => abrirLinkClienta(linkFormularioFila)} className="shrink-0 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded text-[10px] font-bold transition">Abrir</button>
-                          <button onClick={() => handleEnviarFormularioDatos(row)} className="shrink-0 px-2 py-1 bg-[#25D366] hover:bg-[#20ba56] text-white rounded text-[10px] font-bold transition">WhatsApp</button>
+                          <button onClick={() => setFormularioEnvioAbiertoId(prev => prev === row.id ? null : row.id)} className="shrink-0 px-2 py-1 bg-[#25D366] hover:bg-[#20ba56] text-white rounded text-[10px] font-bold transition">Enviar formulario</button>
                         </div>
+                        {formularioEnvioAbiertoId === row.id && (
+                          <div className="ml-24 flex items-center gap-2 flex-wrap rounded-lg bg-white border border-slate-200 p-2">
+                            <button
+                              onClick={() => handleEnviarFormularioDatos(row)}
+                              disabled={!row.telefono_whatsapp?.trim()}
+                              title={row.telefono_whatsapp?.trim() ? "Abre WhatsApp con el mensaje y el link del formulario" : "Esta invitación no tiene WhatsApp registrado"}
+                              className="shrink-0 px-2 py-1 bg-[#25D366] hover:bg-[#20ba56] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white rounded text-[10px] font-bold transition"
+                            >
+                              Enviar por WhatsApp
+                            </button>
+                            <button
+                              onClick={() => copiarLinkClienta(linkFormularioFila)}
+                              className="shrink-0 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded text-[10px] font-bold transition"
+                            >
+                              Copiar link
+                            </button>
+                            {!row.telefono_whatsapp?.trim() && (
+                              <span className="text-[10px] text-amber-600 font-semibold">Sin WhatsApp registrado: usa «Copiar link».</span>
+                            )}
+                          </div>
+                        )}
                         <p className="text-[9px] text-slate-400 pl-24">El cliente llena fecha, ceremonia/recepción, itinerario, padrinos y sube sus fotos directamente — se guarda solo en esta invitación.</p>
                         {row.checkin_pagado && (
                           <div className="flex items-center gap-2 flex-wrap">
