@@ -76,6 +76,20 @@ if (supabaseUrl && supabaseAnonKey && typeof window !== "undefined") {
 const URL_PUBLICA_INVITAMX = "https://invitaciones.invitamx.app";
 // Panel de WhatsApp para atender a las clientas (agentes entran con su correo y contraseña).
 const PANEL_INVITAMX_URL = "https://invitamx-panel-whatsapp.vercel.app/";
+// Registro de clienta por evento (2026-12-02): cada clienta recibe SOLO el link de su evento
+// (la landing lo abre con el evento bloqueado). Claves = las mismas de TipoEvento del Generador.
+const REGISTRO_CLIENTA_BASE = "https://invitamx.app/registro";
+const REGISTRO_CLIENTA_EVENTOS: { clave: string; nombre: string }[] = [
+  { clave: "xv", nombre: "XV Años" },
+  { clave: "boda", nombre: "Boda" },
+  { clave: "cumpleanos", nombre: "Cumpleaños" },
+  { clave: "bautizo", nombre: "Bautizo" },
+  { clave: "primera-comunion", nombre: "Primera Comunión" },
+  { clave: "graduacion", nombre: "Graduación" },
+  { clave: "baby-shower", nombre: "Baby Shower" },
+  { clave: "aniversario", nombre: "Aniversario" },
+];
+const urlRegistroClienta = (clave: string): string => `${REGISTRO_CLIENTA_BASE}?evento=${clave}`;
 
 // Fila fija (columna `id` es uuid) usada para guardar/leer los fondos personalizados compartidos
 const FONDOS_ROW_ID = "00000000-0000-0000-0000-000000000001";
@@ -5214,6 +5228,8 @@ export default function App() {
   const [mostrarNuevoCliente, setMostrarNuevoCliente] = useState(false);
   // Modal "Panel InvitaMX" (2026-11-29): acceso y enlace del panel de WhatsApp de los agentes.
   const [mostrarPanelInvitamx, setMostrarPanelInvitamx] = useState(false);
+  // Modal "Registro de clienta" (2026-12-02): copiar/mandar por WhatsApp el link de registro de cada evento.
+  const [mostrarRegistroClienta, setMostrarRegistroClienta] = useState(false);
   const [nuevoClienteNombre, setNuevoClienteNombre] = useState("");
   const [nuevoClienteTelefono, setNuevoClienteTelefono] = useState("52");
   const [nuevoClientePaquete, setNuevoClientePaquete] = useState<"basico" | "premium" | "deluxe">("basico");
@@ -9132,6 +9148,14 @@ export default function App() {
           >
             <Headset className="w-3.5 h-3.5 text-slate-500" />
             <span>Panel InvitaMX</span>
+          </button>
+
+          <button
+            onClick={() => setMostrarRegistroClienta(true)}
+            className="px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 text-xs font-semibold rounded-lg flex items-center gap-1.5 transition cursor-pointer shadow-sm"
+            title="Link de registro por evento: cada clienta recibe solo el de su evento"
+          >
+            <span>📝 Registro de clienta</span>
           </button>
             </div>
           </div>
@@ -13117,6 +13141,67 @@ export default function App() {
         >
           📋 Mis Invitaciones <Maximize2 className="w-3.5 h-3.5" />
         </button>
+      )}
+
+      {mostrarRegistroClienta && (
+        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 max-w-lg w-full shadow-2xl animate-scaleIn max-h-[85vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-2">
+              <h3 className="text-lg font-extrabold text-slate-900">📝 Registro de clienta</h3>
+              <button
+                onClick={() => setMostrarRegistroClienta(false)}
+                className="p-1 hover:bg-slate-100 rounded-lg transition"
+              >
+                <X className="w-5 h-5 text-slate-600" />
+              </button>
+            </div>
+            <p className="text-xs text-slate-500 mb-5">
+              Manda a cada clienta el link de registro de SU evento: ahí solo ve su tipo de evento y registra su información. Copia el link o mándalo directo por WhatsApp.
+            </p>
+
+            <div className="space-y-2">
+              {REGISTRO_CLIENTA_EVENTOS.map(ev => (
+                <div key={ev.clave} className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                  <p className="text-xs font-bold text-slate-800 mb-1.5">{ev.nombre}</p>
+                  <p className="text-[10px] font-mono text-slate-500 break-all mb-2">{urlRegistroClienta(ev.clave)}</p>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(urlRegistroClienta(ev.clave))
+                          .then(() => mostrarToast(`Link de registro de ${ev.nombre} copiado`, "success"))
+                          .catch(() => mostrarToast("No se pudo copiar el link", "error"));
+                      }}
+                      className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition cursor-pointer"
+                    >
+                      Copiar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const msg = `¡Hola! 🌸 Soy de InvitaMX. Aquí puedes registrar la información para tu invitación de ${ev.nombre}. Si tienes cualquier duda, me escribes por aquí. ¡Gracias!\n${urlRegistroClienta(ev.clave)}`;
+                        window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
+                      }}
+                      className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition cursor-pointer"
+                    >
+                      WhatsApp
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-5 flex items-center justify-end">
+              <button
+                type="button"
+                onClick={() => setMostrarRegistroClienta(false)}
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer"
+              >
+                Cerrar
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {mostrarPanelInvitamx && (
