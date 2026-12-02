@@ -5245,6 +5245,18 @@ export default function App() {
   // Optimizaciones de PC: Dispositivo de vista previa y escala de zoom
   const [previewDevice, setPreviewDevice] = useState<"mobile" | "tablet" | "desktop">("mobile");
   const [previewZoom, setPreviewZoom] = useState<number>(0.85);
+  // Al abrir una invitación desde "Mis Invitaciones" (2026-12-02): el monitor en vivo queda en Móvil
+  // y, en pantallas angostas (donde va debajo del panel), se lleva a la vista sin pasos extra.
+  const monitorInvitacionRef = useRef<HTMLElement | null>(null);
+  const pendienteEnfocarMonitor = useRef(false);
+  useEffect(() => {
+    if (!mostrarMisInvitaciones && pendienteEnfocarMonitor.current) {
+      pendienteEnfocarMonitor.current = false;
+      if (window.innerWidth < 1024) {
+        requestAnimationFrame(() => monitorInvitacionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+      }
+    }
+  }, [mostrarMisInvitaciones]);
 
   // Arrastrar para mover el Monitor de Invitación (pedido 2026-11-18, junto con dejar el
   // Monitor fijo mientras el panel izquierdo hace su propio scroll): a 100% de zoom el mockup
@@ -5408,7 +5420,9 @@ export default function App() {
       actualizarVistaPrevia();
     }, 350);
     return () => clearTimeout(timer);
-  }, [datos, temaActual, previewDevice]);
+  }, [datos, temaActual, previewDevice, mostrarMisInvitaciones]);
+  // `mostrarMisInvitaciones` (2026-12-02): al volver de la página "Mis Invitaciones" el editor (y su
+  // iframe) se vuelve a montar vacío; esta dependencia vuelve a dibujar la vista previa en vivo.
 
   // Aplicar plantilla completa predefinida de un paquete
   const handleCambiarPaquete = (paqKey: "basico" | "premium" | "deluxe") => {
@@ -5742,6 +5756,10 @@ export default function App() {
     setSupabaseRowId(fila.id);
     setIntakeBaselineAlAbrir(fila.intake_actualizado_en || null);
     try { localStorage.setItem("xv_supabase_row_id", fila.id); } catch {}
+    // Vista previa en vivo lista al llegar: Móvil con el zoom por defecto (mismo efecto que el botón Móvil).
+    setPreviewDevice("mobile");
+    setPreviewZoom(0.85);
+    pendienteEnfocarMonitor.current = true;
     setMostrarMisInvitaciones(false);
     setPanelPestana("ajustes");
     mostrarToast(`Invitación de "${nombreReal(fila.nombre_quinceanera) || "cliente"}" cargada en el editor ✏️`, "success");
@@ -11599,7 +11617,7 @@ export default function App() {
             altura fija, colapsaba a 0 y quedaba invisible, ver nota del contenedor raíz arriba);
             `h-[75vh]` le da suficiente alto para usar el simulador sin tener que scrollear
             demasiado. En escritorio (lg+) sigue igual que antes (`h-full`, llena el panel fijo). */}
-        <section className="flex-1 bg-slate-100 flex flex-col relative overflow-hidden h-[75vh] lg:h-full">
+        <section ref={monitorInvitacionRef} className="flex-1 bg-slate-100 flex flex-col relative overflow-hidden h-[75vh] lg:h-full">
           
           {/* BARRA DE HERRAMIENTAS DE MONITOR DE DISEÑO */}
           <div className="bg-white border-b border-slate-200 px-6 py-3 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0 shadow-xs z-20">
