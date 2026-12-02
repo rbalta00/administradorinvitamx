@@ -12305,6 +12305,16 @@ export default function App() {
                         ) : vigenciaVencida ? (
                           <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 text-[9px] font-bold uppercase whitespace-nowrap">Vigencia vencida</span>
                         ) : null}
+                        {/* Edición siempre visible en el renglón (2026-12-02): no depende de expandir
+                            la ficha ni del menú ⋯. Es un botón independiente; no alterna la fila. */}
+                        <button
+                          type="button"
+                          onClick={() => handleAbrirInvitacionGuardada(row)}
+                          title="Abrir esta invitación en el editor"
+                          className="ml-auto shrink-0 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold rounded-lg transition"
+                        >
+                          Abrir en editor
+                        </button>
                       </div>
 
                       {expandida && (
@@ -12330,12 +12340,6 @@ export default function App() {
                           )}
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0 pt-3">
-                          <button
-                            onClick={() => handleAbrirInvitacionGuardada(row)}
-                            className="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold rounded-lg transition"
-                          >
-                            Abrir en editor
-                          </button>
                           <button
                             onClick={() => handleAdministrarCliente(row)}
                             title="Abre la ficha de este cliente: pagos/saldo, mensajes predeterminados, confirmaciones y acceso"
