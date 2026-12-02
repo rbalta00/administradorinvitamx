@@ -9288,7 +9288,7 @@ export default function App() {
                 }}
                 className="text-[10px] text-rose-500 hover:text-rose-700 transition font-bold underline cursor-pointer select-none whitespace-nowrap"
               >
-                Restablecer
+                Restablecer diseño
               </button>
             )}
             </div>
@@ -9654,7 +9654,7 @@ export default function App() {
                               onClick={() => setDatos({ ...datos, fondoVeloOpacidad: undefined })}
                               className="text-[9px] font-bold text-indigo-500 hover:text-indigo-700"
                             >
-                              Restablecer
+                              Restablecer opacidad
                             </button>
                           </div>
                           <input
@@ -9689,15 +9689,9 @@ export default function App() {
                         />
                       </label>
 
-                      <button
-                        type="button"
-                        disabled={true}
-                        title="Los fondos se mantienen hasta que subas uno nuevo para reemplazarlo"
-                        className="flex items-center justify-center gap-1.5 p-2 border rounded-lg bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed font-medium text-[10px]"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                        <span>Fondos protegidos</span>
-                      </button>
+                      <p className="flex items-center justify-center p-2 text-center text-[10px] leading-snug text-slate-500">
+                        Los fondos del tema se mantienen hasta que subas uno nuevo.
+                      </p>
                     </div>
 
                     <a
@@ -10823,15 +10817,9 @@ export default function App() {
                         />
                       </label>
 
-                      <button
-                        type="button"
-                        disabled={true}
-                        title="Los fondos se mantienen hasta que subas uno nuevo para reemplazarlo"
-                        className="flex flex-col items-center justify-center p-3 border rounded-lg bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed"
-                      >
-                        <Trash2 className="w-4 h-4 mb-1" />
-                        <span className="text-[11px] font-bold">Fondos protegidos</span>
-                      </button>
+                      <p className="flex items-center justify-center p-3 text-center text-[11px] leading-snug text-slate-500">
+                        Los fondos del tema se mantienen hasta que subas uno nuevo.
+                      </p>
                     </div>
 
                     <a
@@ -10859,7 +10847,7 @@ export default function App() {
                         disabled={!enlaceCloudinary.trim() || estadoGuardadoLink === 'guardando'}
                         className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-300 text-white text-xs font-bold rounded-lg transition"
                       >
-                        {estadoGuardadoLink === 'guardando' ? 'Guardando...' : 'Guardar'}
+                        {estadoGuardadoLink === 'guardando' ? 'Guardando...' : 'Guardar Link'}
                       </button>
                     </div>
                     {estadoGuardadoLink === 'ok' && (
