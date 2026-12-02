@@ -90,6 +90,10 @@ const REGISTRO_CLIENTA_EVENTOS: { clave: string; nombre: string }[] = [
   { clave: "aniversario", nombre: "Aniversario" },
 ];
 const urlRegistroClienta = (clave: string): string => `${REGISTRO_CLIENTA_BASE}?evento=${clave}`;
+const nombreRegistroClienta = (clave: string): string => REGISTRO_CLIENTA_EVENTOS.find(e => e.clave === clave)?.nombre || clave;
+// Mensaje corto de WhatsApp del registro (mismo tono que el catálogo de respuestas).
+const mensajeRegistroClienta = (clave: string): string =>
+  `¡Hola! 🌸 Soy de InvitaMX. Aquí puedes registrar la información para tu invitación de ${nombreRegistroClienta(clave)}. Si tienes cualquier duda, me escribes por aquí. ¡Gracias!\n${urlRegistroClienta(clave)}`;
 
 // Fila fija (columna `id` es uuid) usada para guardar/leer los fondos personalizados compartidos
 const FONDOS_ROW_ID = "00000000-0000-0000-0000-000000000001";
@@ -5230,6 +5234,9 @@ export default function App() {
   const [mostrarPanelInvitamx, setMostrarPanelInvitamx] = useState(false);
   // Modal "Registro de clienta" (2026-12-02): copiar/mandar por WhatsApp el link de registro de cada evento.
   const [mostrarRegistroClienta, setMostrarRegistroClienta] = useState(false);
+  // Evento elegido explícitamente en el editor (null = ninguno todavía). No usa el respaldo "xv"
+  // del resaltado de botones: si nadie eligió tipo, la acción rápida de registro queda deshabilitada.
+  const claveRegistroEditor: string | null = datos.tipoEvento && TEXTOS_POR_EVENTO[datos.tipoEvento] ? datos.tipoEvento : null;
   const [nuevoClienteNombre, setNuevoClienteNombre] = useState("");
   const [nuevoClienteTelefono, setNuevoClienteTelefono] = useState("52");
   const [nuevoClientePaquete, setNuevoClientePaquete] = useState<"basico" | "premium" | "deluxe">("basico");
@@ -10185,6 +10192,34 @@ export default function App() {
                       </button>
                     ))}
                   </div>
+                  <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                    <span className="text-[10px] font-semibold text-slate-500">Registro de clienta:</span>
+                    <button
+                      type="button"
+                      disabled={!claveRegistroEditor}
+                      onClick={() => {
+                        if (!claveRegistroEditor) return;
+                        navigator.clipboard.writeText(urlRegistroClienta(claveRegistroEditor))
+                          .then(() => mostrarToast(`Link de registro de ${nombreRegistroClienta(claveRegistroEditor)} copiado`, "success"))
+                          .catch(() => mostrarToast("No se pudo copiar el link", "error"));
+                      }}
+                      className="px-2 py-1 bg-white hover:bg-slate-50 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed border border-slate-200 text-slate-700 text-[10px] font-bold rounded-md transition cursor-pointer"
+                    >
+                      Copiar registro
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!claveRegistroEditor}
+                      onClick={() => {
+                        if (!claveRegistroEditor) return;
+                        window.open("https://wa.me/?text=" + encodeURIComponent(mensajeRegistroClienta(claveRegistroEditor)), "_blank");
+                      }}
+                      className="px-2 py-1 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white text-[10px] font-bold rounded-md transition cursor-pointer"
+                    >
+                      WhatsApp registro
+                    </button>
+                    {!claveRegistroEditor && <span className="text-[10px] font-bold text-amber-700">Primero elige el evento</span>}
+                  </div>
                   <p className="text-[10px] text-slate-500 mt-1">Solo cambia las palabras que ve el invitado (portada, apertura, etc.) -- el tema, el paquete y las secciones siguen siendo los mismos para cualquier tipo de evento.</p>
                 </div>
 
@@ -13160,9 +13195,12 @@ export default function App() {
             </p>
 
             <div className="space-y-2">
-              {REGISTRO_CLIENTA_EVENTOS.map(ev => (
-                <div key={ev.clave} className="p-3 bg-slate-50 border border-slate-200 rounded-xl">
-                  <p className="text-xs font-bold text-slate-800 mb-1.5">{ev.nombre}</p>
+              {[...REGISTRO_CLIENTA_EVENTOS].sort((a, b) => (b.clave === claveRegistroEditor ? 1 : 0) - (a.clave === claveRegistroEditor ? 1 : 0)).map(ev => (
+                <div key={ev.clave} className={`p-3 rounded-xl border ${ev.clave === claveRegistroEditor ? "bg-indigo-50 border-indigo-300" : "bg-slate-50 border-slate-200"}`}>
+                  <p className="text-xs font-bold text-slate-800 mb-1.5">
+                    {ev.nombre}
+                    {ev.clave === claveRegistroEditor && <span className="ml-2 px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[9px] font-bold align-middle">Seleccionado en el editor</span>}
+                  </p>
                   <p className="text-[10px] font-mono text-slate-500 break-all mb-2">{urlRegistroClienta(ev.clave)}</p>
                   <div className="grid grid-cols-2 gap-2">
                     <button
@@ -13178,10 +13216,7 @@ export default function App() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        const msg = `¡Hola! 🌸 Soy de InvitaMX. Aquí puedes registrar la información para tu invitación de ${ev.nombre}. Si tienes cualquier duda, me escribes por aquí. ¡Gracias!\n${urlRegistroClienta(ev.clave)}`;
-                        window.open("https://wa.me/?text=" + encodeURIComponent(msg), "_blank");
-                      }}
+                      onClick={() => window.open("https://wa.me/?text=" + encodeURIComponent(mensajeRegistroClienta(ev.clave)), "_blank")}
                       className="px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition cursor-pointer"
                     >
                       WhatsApp
