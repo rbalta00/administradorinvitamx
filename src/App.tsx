@@ -5420,7 +5420,7 @@ export default function App() {
       actualizarVistaPrevia();
     }, 350);
     return () => clearTimeout(timer);
-  }, [datos, temaActual, previewDevice, mostrarMisInvitaciones]);
+  }, [datos, temaActual, previewDevice, mostrarMisInvitaciones, mostrarDashboardIngresos]);
   // `mostrarMisInvitaciones` (2026-12-02): al volver de la página "Mis Invitaciones" el editor (y su
   // iframe) se vuelve a montar vacío; esta dependencia vuelve a dibujar la vista previa en vivo.
 
@@ -8986,7 +8986,7 @@ export default function App() {
           <header> dentro del <aside> más abajo -- y el Monitor de Invitación (la <section>
           hermana) arranca desde arriba del todo, ganando esa altura que antes ocupaba el
           header compartido). */}
-      {!mostrarMisInvitaciones && (
+      {!mostrarMisInvitaciones && !mostrarDashboardIngresos && (
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row">
 
         {/* PANEL IZQUIERDO: SECCIONES DE CONFIGURACIÓN Y FORMULARIO -- overflow-y-auto propio
@@ -9128,6 +9128,7 @@ export default function App() {
           {/* Grupo 3: paneles de navegación */}
           <button
             onClick={() => {
+              setMostrarDashboardIngresos(false);
               setMostrarMisInvitaciones(true);
               setPestanaListaInvitaciones("activas");
               cargarListaInvitaciones();
@@ -9141,6 +9142,7 @@ export default function App() {
 
           <button
             onClick={() => {
+              setMostrarMisInvitaciones(false);
               setMostrarDashboardIngresos(true);
               cargarDashboardIngresos();
             }}
@@ -11929,15 +11931,17 @@ export default function App() {
       )}
 
       {mostrarDashboardIngresos && (
-        <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white border border-slate-200 rounded-3xl p-6 max-w-3xl w-full shadow-2xl animate-scaleIn max-h-[85vh] overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto bg-slate-50 p-3 sm:p-5">
+          <div className="bg-white border border-slate-200 rounded-3xl p-6 w-full max-w-3xl mx-auto shadow-sm">
             <div className="flex items-center justify-between mb-2">
               <h3 className="text-lg font-extrabold text-slate-900">💰 Dashboard de Ingresos</h3>
               <button
+                type="button"
                 onClick={() => setMostrarDashboardIngresos(false)}
-                className="p-1 hover:bg-slate-100 rounded-lg transition"
+                title="Volver al editor de la invitación"
+                className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-lg transition flex items-center gap-1.5"
               >
-                <X className="w-5 h-5 text-slate-600" />
+                ← Volver al editor
               </button>
             </div>
             <p className="text-xs text-slate-500 mb-4">
@@ -12012,15 +12016,6 @@ export default function App() {
               </div>
             )}
 
-            <div className="flex justify-end mt-5">
-              <button
-                type="button"
-                onClick={() => setMostrarDashboardIngresos(false)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition cursor-pointer"
-              >
-                Cerrar
-              </button>
-            </div>
           </div>
         </div>
       )}

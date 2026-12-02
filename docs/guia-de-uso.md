@@ -125,7 +125,7 @@ Están agrupados por lo que hacen — cada grupo tiene su propia etiqueta:
   - *Copiar HTML* / *Copiar Datos*: copian el código o el JSON de configuración, para respaldo o soporte técnico.
 - **Ver todo**
   - *Mis Invitaciones*: la lista de todos los clientes/pedidos guardados — ábrela para retomar, duplicar, archivar o eliminar cualquiera. Se abre como **página completa** (reemplaza al editor mientras la usas); el botón **"← Volver al editor"** de su cabecera te regresa al editor.
-  - *Ingresos*: dashboard de cobros totales, histórico mensual y lo que falta por cobrar, de todos los clientes (no solo el que tienes abierto).
+  - *Ingresos*: dashboard de cobros totales, histórico mensual y lo que falta por cobrar, de todos los clientes (no solo el que tienes abierto). Se abre como **página completa** con el botón **"← Volver al editor"** en su cabecera, igual que Mis Invitaciones.
   - *💳 Links de pago*: pega aquí UNA sola vez tus 4 links de pago (anticipo Básico/Estándar/Premium y uno de monto abierto para liquidaciones y extras) — se guardan en Supabase, no en este navegador, así que están disponibles igual en PC, PWA y celular. Con esto configurado, cada invitación en "Mis Invitaciones" gana los botones "💬 Cobrar anticipo"/"💬 Cobrar liquidación" (ver sección 7).
 - **Cuenta / dispositivo**
   - *Instalar app*: instala el editor como app en tu celular/computadora (acceso directo, sin abrir el navegador cada vez).
