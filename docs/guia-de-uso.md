@@ -98,7 +98,7 @@ Precios y estructura vigentes desde el rediseño de 2026-11-18. Esto está prend
 | Pases de entrada | 💲 A la carta, +$150 MXN, hasta 10 familias (apagada por default) | ✅ Incluida gratis, hasta 20 familias | ✅ Incluida gratis, hasta 40 familias |
 | Descarga en PDF de regalo | 💲 A la carta, +$99 MXN | 💲 A la carta, +$99 MXN | ✅ Incluida gratis |
 
-Extras disponibles en cualquier paquete: familia extra arriba del tope de pases +$20 c/u; Control de Acceso QR (requiere pases activos) +$150 fijo; ronda de ajustes extra (después de las 2 incluidas) $99 fijo.
+Tope de familias con pases: Estándar hasta 20 y Premium hasta 40. El editor muestra el contador "Familias con pases: N / tope" y no deja dar de alta familias de más. Básico cobra los pases a la carte y no tiene tope. Extras disponibles en cualquier paquete: familia extra arriba del tope de pases +$20 c/u (cada familia comprada sube el tope en uno, así que sí se puede dar de alta); Control de Acceso QR (requiere pases activos) +$150 fijo; ronda de ajustes extra (después de las 2 incluidas) $99 fijo.
 
 - **Básico:** versión en inglés disponible como complemento (+$99).
 - **Estándar:** incluye la lista final de confirmados por WhatsApp (se envía 3 días antes del evento); versión en inglés disponible como complemento (+$99).
@@ -121,7 +121,7 @@ Están agrupados por lo que hacen — cada grupo tiene su propia etiqueta:
   - *Guardar en Supabase*: guarda el diseño completo en la base de datos, para que aparezca/se actualice en "Mis Invitaciones" y no se pierda si cierras el navegador.
 - **Exportar / copiar**
   - *Descargar index.html*: el archivo final listo para subir donde sea.
-  - *Descargar PDF de Regalo*: versión PDF de recuerdo (incluida sin costo en Premium, complemento à la carte +$99 MXN en Básico/Estándar — revisa que el cliente lo haya pagado antes de entregarlo).
+  - *Descargar PDF de Regalo*: versión PDF de recuerdo (incluida sin costo en Premium, complemento à la carta +$99 MXN en Básico/Estándar). **Se libera solo al liquidar** la invitación: mientras el precio pagado no alcance el precio total, el botón aparece bloqueado con la leyenda "Se libera al liquidar". Lo mismo aplica al link permanente (la invitación final, el link clásico y los links de cada familia); la **Muestra** (5 días, con marca de agua) y la **Revisión** (7 días) siguen igual.
   - *Copiar HTML* / *Copiar Datos*: copian el código o el JSON de configuración, para respaldo o soporte técnico.
 - **Ver todo**
   - *Mis Invitaciones*: la lista de todos los clientes/pedidos guardados — ábrela para retomar, duplicar, archivar o eliminar cualquiera.

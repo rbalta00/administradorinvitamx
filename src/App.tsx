@@ -2038,6 +2038,34 @@ function pasesIncluidosEnPaquete(paqKey: "basico" | "premium" | "deluxe"): boole
   return paqKey === "premium" || paqKey === "deluxe";
 }
 
+// --- Candado de entrega final y tope de familias con pases (2026-12-02) ---
+// Regla comercial: el link permanente y el PDF de regalo se liberan SOLO al registrar la
+// liquidación (precio_pagado >= precio_total). Muestra (5 días, con marca de agua), revisión
+// (7 días) y pausa son otros candados y no pasan por aquí. Sin precio total definido (0/null)
+// NO cuenta como liquidada: ante la duda, bloqueado.
+const LEYENDA_LIBERA_AL_LIQUIDAR = "Se libera al liquidar";
+const MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR = "🔒 Se libera al liquidar: el link final y el PDF se entregan cuando la liquidación quede registrada (precio pagado ≥ precio total).";
+const invitacionLiquidada = (total: number | null | undefined, pagado: number | null | undefined): boolean =>
+  !!total && total > 0 && (pagado || 0) >= total;
+
+// Tope de familias con pases por paquete (CLAUDE.md, "Pases personalizados"). Básico no tiene
+// tope: sus pases son a la carte y solo se muestra el contador. Las "Familia extra" que ya se
+// vendieron como complemento (+$20 c/u, por encima del tope del plan) suman al tope -- así lo
+// dice la política de precios y el tope nunca bloquea una familia que ya se cobró.
+const TOPE_FAMILIAS_PASES: Partial<Record<"basico" | "premium" | "deluxe", number>> = {
+  premium: 20,
+  deluxe: 40,
+};
+const familiasExtraDeComplementos = (complementos: unknown): number =>
+  Array.isArray(complementos)
+    ? complementos.reduce((acc: number, c: any) => (c?.clave === "familia-extra" ? acc + (Number(c.cantidad) || 0) : acc), 0)
+    : 0;
+// Devuelve el tope efectivo (base del plan + familias extra compradas), o null si el paquete no tiene tope.
+const topeFamiliasEfectivo = (paquete: "basico" | "premium" | "deluxe" | undefined, familiasExtra: number): number | null => {
+  const base = TOPE_FAMILIAS_PASES[paquete ?? "basico"];
+  return base === undefined ? null : base + familiasExtra;
+};
+
 // Versión en inglés como complemento comercial (2026-11-29). La función de idioma ya existía
 // (datos.idioma, ver el selector "Idioma de la invitación" del editor): este bloque SOLO decide
 // qué se cobra. Básico y Estándar (llave "premium") a la carte +$99; Premium (llave "deluxe")
@@ -5047,6 +5075,41 @@ export default function App() {
   // Supabase, para poder reabrirlas y seguir editándolas, borrarlas, o marcar hasta cuándo
   // deben quedarse activas (bookkeeping propio del admin, ver InvitacionGuardadaRow).
   const [mostrarMisInvitaciones, setMostrarMisInvitaciones] = useState(false);
+  // Estado comercial de la invitación que está abierta en el editor (2026-12-02): precio total,
+  // pagado y familias extra ya compradas (complemento "familia-extra"). Se lee de la fila por
+  // supabaseRowId -- `null` = no se pudo leer o la invitación aún no está guardada; en ese caso
+  // el candado de entrega final queda CERRADO (ante la duda, bloqueado). Se vuelve a leer al
+  // cerrar "Mis Invitaciones", que es donde se registran los pagos y complementos.
+  const [estadoComercialEditor, setEstadoComercialEditor] = useState<{ total: number | null; pagado: number | null; familiasExtra: number } | null>(null);
+  useEffect(() => {
+    let cancelado = false;
+    const cargarEstadoComercial = async () => {
+      if (!supabaseRowId || !window.supabaseClient) { setEstadoComercialEditor(null); return; }
+      try {
+        const { data, error } = await window.supabaseClient
+          .from("invitaciones")
+          .select("precio_total, precio_pagado, complementos")
+          .eq("id", supabaseRowId)
+          .maybeSingle();
+        if (cancelado) return;
+        if (error || !data) { setEstadoComercialEditor(null); return; }
+        setEstadoComercialEditor({
+          total: data.precio_total ?? null,
+          pagado: data.precio_pagado ?? null,
+          familiasExtra: familiasExtraDeComplementos(data.complementos),
+        });
+      } catch {
+        if (!cancelado) setEstadoComercialEditor(null);
+      }
+    };
+    cargarEstadoComercial();
+    return () => { cancelado = true; };
+  }, [supabaseRowId, mostrarMisInvitaciones]);
+  // Candado de entrega final (2026-12-02): el PDF y el link permanente quedan bloqueados mientras
+  // la invitación no esté liquidada. `linkPermanenteBloqueado` no aplica al modo "Muestra", que
+  // sigue igual (5 días, marca de agua).
+  const entregaFinalBloqueada = !invitacionLiquidada(estadoComercialEditor?.total, estadoComercialEditor?.pagado);
+  const topeFamiliasActual = topeFamiliasEfectivo(datos.paquete, estadoComercialEditor?.familiasExtra ?? 0);
   // Estado de ventana del modal "Mis Invitaciones": normal | maximizada | minimizada.
   // "minimizada" solo oculta el overlay (sigue montado: no se pierden lista, pestaña, filtros ni scroll)
   // y muestra un dock flotante para restaurarlo.
@@ -5195,6 +5258,9 @@ export default function App() {
   const [whatsappTemplateId, setWhatsappTemplateId] = useState("completo");
   const [selectedInvitadoIndex, setSelectedInvitadoIndex] = useState<number>(-1);
   const [esEnlaceMuestra, setEsEnlaceMuestra] = useState(false);
+  // Link permanente bloqueado en el editor (2026-12-02): aplica solo al modo "Normal", nunca a
+  // la "Muestra" (ese link sigue igual, 5 días con marca de agua).
+  const linkPermanenteBloqueado = !esEnlaceMuestra && entregaFinalBloqueada;
 
   // Estados locales para nuevos elementos interactivos de listas
   const [nuevoItinHora, setNuevoItinHora] = useState("");
@@ -6837,6 +6903,11 @@ export default function App() {
   // compartan la MISMA resolución -- incluida la generación del código si todavía no existe --
   // y solo difieran en el paso final (copiar vs. abrir en pestaña nueva).
   const resolverLinkInvitacionFila = async (row: InvitacionGuardadaRow): Promise<string | null> => {
+    // Candado de entrega (2026-12-02): el link permanente solo se libera al liquidar.
+    if (!invitacionLiquidada(row.precio_total, row.precio_pagado)) {
+      mostrarToast(MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR, "error");
+      return null;
+    }
     const fila = await asegurarDatosCompletos(row);
     if (!fila.datos_completos) {
       mostrarToast("Esta invitación se guardó antes de esta función y no tiene el estado completo disponible para generar su link.", "error");
@@ -6881,6 +6952,11 @@ export default function App() {
   // este es el link PERMANENTE de toda la vida, sin marca de agua ni expiración. Mismo patrón
   // de resolver+copiar/abrir que `resolverLinkInvitacionFila` arriba.
   const resolverLinkClasicoFila = async (row: InvitacionGuardadaRow): Promise<string | null> => {
+    // Candado de entrega (2026-12-02): el link clásico es permanente, igual que el corto.
+    if (!invitacionLiquidada(row.precio_total, row.precio_pagado)) {
+      mostrarToast(MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR, "error");
+      return null;
+    }
     const fila = await asegurarDatosCompletos(row);
     if (!fila.datos_completos) {
       mostrarToast("Esta invitación se guardó antes de esta función y no tiene el estado completo disponible para generar su link clásico.", "error");
@@ -7056,6 +7132,11 @@ export default function App() {
 
   // Generar un PDF de regalo con el diseño completo de la invitación (para imprimir o guardar de recuerdo)
   const handleDescargarPDF = async () => {
+    // Candado de entrega (2026-12-02): el PDF de regalo solo se libera al liquidar.
+    if (entregaFinalBloqueada) {
+      mostrarToast(MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR, "error");
+      return;
+    }
     setGenerandoPDF(true);
     let contenedorTemporal: HTMLIFrameElement | null = null;
     try {
@@ -7392,6 +7473,11 @@ export default function App() {
 
   // Compartir datos de la invitación final por WhatsApp
   const handleEnviarWhatsApp = async (overrideInvitadoIndex?: number) => {
+    // Candado de entrega (2026-12-02): el link permanente (no la muestra) solo se manda al liquidar.
+    if (linkPermanenteBloqueado) {
+      mostrarToast(MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR, "error");
+      return;
+    }
     // validarInvitacion() ya detecta estos problemas (WhatsApp inválido, enlaces de Maps que
     // parecen direcciones en vez de links, etc.), pero solo se mostraba como un aviso pasivo
     // en la sección de compartir -- el admin puede no llegar a verlo y mandar el link igual.
@@ -7673,12 +7759,51 @@ export default function App() {
     }));
   };
 
+  // Tope de familias con pases (2026-12-02): antes de dar de alta `cantidadNueva` familias,
+  // verifica contra el tope efectivo del paquete (base + familias extra compradas). Básico no
+  // tiene tope y no necesita ninguna lectura. Lee las familias extra de la fila en ese momento
+  // (no del estado en memoria), para que una compra recién registrada en "Mis Invitaciones"
+  // cuente de inmediato. Devuelve false y avisa si no cabe o si no se pudo verificar.
+  const verificarTopeFamilias = async (cantidadNueva: number): Promise<boolean> => {
+    const paqueteActual = datos.paquete ?? "basico";
+    if (TOPE_FAMILIAS_PASES[paqueteActual] === undefined) return true;
+    let familiasExtra = 0;
+    if (supabaseRowId) {
+      if (!window.supabaseClient) {
+        mostrarToast("No pudimos verificar el tope de familias de tu paquete. Intenta de nuevo.", "error");
+        return false;
+      }
+      const { data, error } = await window.supabaseClient
+        .from("invitaciones")
+        .select("complementos")
+        .eq("id", supabaseRowId)
+        .maybeSingle();
+      if (error) {
+        mostrarToast("No pudimos verificar el tope de familias de tu paquete. Intenta de nuevo.", "error");
+        return false;
+      }
+      familiasExtra = familiasExtraDeComplementos(data?.complementos);
+    }
+    const tope = topeFamiliasEfectivo(paqueteActual, familiasExtra) as number;
+    const actuales = datos.invitados?.length || 0;
+    const nombrePaquete = paquetes[paqueteActual].nombre;
+    if (actuales + cantidadNueva <= tope) return true;
+    if (actuales >= tope) {
+      mostrarToast(`Tu paquete ${nombrePaquete} incluye pases para hasta ${tope} familias y ya llegaste al tope. Para agregar más, compra "Familia extra" en 💳 Administrar cliente → Complementos.`, "error");
+    } else {
+      const lugares = tope - actuales;
+      mostrarToast(`Tu paquete ${nombrePaquete} permite ${tope} familias con pases y solo te quedan ${lugares}. Quita algunas o compra "Familia extra" en 💳 Administrar cliente → Complementos.`, "error");
+    }
+    return false;
+  };
+
   // Invitados: Agregar
-  const handleAgregarInvitado = () => {
+  const handleAgregarInvitado = async () => {
     if (!nuevoInvitadoNombre.trim()) {
       mostrarToast("Por favor escribe el nombre de la familia o invitado.", "error");
       return;
     }
+    if (!(await verificarTopeFamilias(1))) return;
     setDatos(prev => ({
       ...prev,
       invitados: [
@@ -7796,7 +7921,7 @@ export default function App() {
   };
 
   // Invitados: Importar lista completa pegada de un jalón (una familia por línea)
-  const handleImportarListaInvitados = () => {
+  const handleImportarListaInvitados = async () => {
     const lineas = textoImportarInvitados.split(/\r?\n/);
     const nuevos = lineas
       .map(parsearLineaInvitado)
@@ -7806,6 +7931,9 @@ export default function App() {
       mostrarToast("No encontré ninguna familia válida en el texto pegado.", "error");
       return;
     }
+    // Si la lista completa no cabe en el tope, no se importa nada: el texto se conserva para
+    // que el admin lo recorte y vuelva a importar, sin quedar a medias.
+    if (!(await verificarTopeFamilias(nuevos.length))) return;
 
     setDatos(prev => ({
       ...prev,
@@ -8926,12 +9054,12 @@ export default function App() {
 
           <button
             onClick={handleDescargarPDF}
-            disabled={generandoPDF}
-            title={datos.paquete === "deluxe" ? "Incluido sin costo extra en el paquete Premium" : "Complemento a la carta en este paquete — confirma que el cliente ya lo pagó antes de entregarlo"}
-            className="px-5 py-2 bg-rose-500 hover:bg-rose-600 disabled:bg-rose-300 text-white text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-sm transition cursor-pointer transform active:scale-95"
+            disabled={generandoPDF || entregaFinalBloqueada}
+            title={entregaFinalBloqueada ? MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR : datos.paquete === "deluxe" ? "Incluido sin costo extra en el paquete Premium" : "Complemento a la carta en este paquete — confirma que el cliente ya lo pagó antes de entregarlo"}
+            className="px-5 py-2 bg-rose-500 hover:bg-rose-600 disabled:bg-rose-300 disabled:cursor-not-allowed text-white text-xs font-bold rounded-lg flex items-center gap-1.5 shadow-sm transition cursor-pointer transform active:scale-95"
           >
             <FileText className="w-4 h-4 text-white" />
-            <span>{generandoPDF ? "Generando PDF..." : "🎁 Descargar PDF de Regalo"}</span>
+            <span>{generandoPDF ? "Generando PDF..." : entregaFinalBloqueada ? "🔒 PDF de Regalo — Se libera al liquidar" : "🎁 Descargar PDF de Regalo"}</span>
             <span className={`px-1.5 py-0.5 rounded-full text-[9px] font-bold ${datos.paquete === "deluxe" ? "bg-white/25" : "bg-black/20"}`}>
               {datos.paquete === "deluxe" ? "Incluido" : "A la carte"}
             </span>
@@ -9944,17 +10072,24 @@ export default function App() {
 
                       <div className="pt-2">
                         <label className="block text-[10px] font-bold text-emerald-800 uppercase tracking-wider mb-1">Enlace de Invitación Resultante (Elección Actual)</label>
+                        {linkPermanenteBloqueado && (
+                          <p className="text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 mb-1.5 leading-relaxed">
+                            🔒 {LEYENDA_LIBERA_AL_LIQUIDAR}. El link final se entrega cuando la liquidación quede registrada en 💳 Mis Invitaciones (precio pagado ≥ precio total). Mientras tanto usa el enlace 🎀 Muestra.
+                          </p>
+                        )}
                         <div className="flex gap-1.5 w-full">
                           <input
                             type="text"
                             readOnly
-                            value={aplicarModoMuestra(getShareUrl())}
+                            value={linkPermanenteBloqueado ? `🔒 ${LEYENDA_LIBERA_AL_LIQUIDAR}` : aplicarModoMuestra(getShareUrl())}
                             className="flex-1 px-3 py-2 bg-white/75 border border-slate-200 rounded-lg text-slate-600 text-[10px] outline-none font-mono truncate"
                             title="Este enlace incluye toda tu configuración guardada encriptada en tiempo real"
                           />
                           <button
                             type="button"
+                            disabled={linkPermanenteBloqueado}
                             onClick={async () => {
+                              if (linkPermanenteBloqueado) { mostrarToast(MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR, "error"); return; }
                               // Compartir guarda primero (2026-11-19) -- ver nota en handleEnviarWhatsApp.
                               const listo = await asegurarCodigoCortoParaEntregarLink();
                               if (!listo.ok) return;
@@ -9962,8 +10097,8 @@ export default function App() {
                                 .then(() => mostrarToast("¡Enlace de invitación copiado con éxito! 🌸✨", "success"))
                                 .catch(err => mostrarToast("Error al copiar enlace: " + err, "error"));
                             }}
-                            className="px-2.5 bg-emerald-600 hover:bg-emerald-700 active:scale-95 text-white rounded-lg text-xs font-bold transition flex items-center justify-center cursor-pointer shadow-xs"
-                            title="Copiar enlace"
+                            className="px-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed active:scale-95 text-white rounded-lg text-xs font-bold transition flex items-center justify-center cursor-pointer shadow-xs"
+                            title={linkPermanenteBloqueado ? MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR : "Copiar enlace"}
                           >
                             <svg className="w-3.5 h-3.5 fill-none stroke-current" strokeWidth="2.5" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" d="M8 5H6a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2v-1M8 5a2 2 0 002 2h2a2 2 0 002-2M8 5a2 2 0 012-2h2a2 2 0 012 2m0 0h2a2 2 0 012 2v3m2 4H10m0 0l3-3m-3 3l3 3" />
@@ -9975,7 +10110,9 @@ export default function App() {
 
                     <button
                       onClick={handleEnviarWhatsApp}
-                      className="w-full py-2.5 bg-[#25D366] hover:bg-[#20ba5a] active:scale-[0.98] text-white text-xs font-bold rounded-lg flex items-center justify-center gap-2 transition cursor-pointer shadow-sm shadow-emerald-500/10"
+                      disabled={linkPermanenteBloqueado}
+                      title={linkPermanenteBloqueado ? MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR : undefined}
+                      className="w-full py-2.5 bg-[#25D366] hover:bg-[#20ba5a] disabled:bg-slate-300 disabled:cursor-not-allowed active:scale-[0.98] text-white text-xs font-bold rounded-lg flex items-center justify-center gap-2 transition cursor-pointer shadow-sm shadow-emerald-500/10"
                     >
                       <svg className="w-4 h-4 fill-current" viewBox="0 0 24 24">
                         <path d="M.057 24l1.687-6.163c-1.041-1.804-1.588-3.849-1.587-5.946C.06 5.348 5.397.01 12.008.01c3.202.001 6.212 1.246 8.477 3.513 2.262 2.268 3.507 5.28 3.505 8.484-.004 6.657-5.34 11.997-11.953 11.997-2.005-.001-3.973-.503-5.714-1.458L0 24zm12.035-2.024c1.801 0 3.559-.483 5.097-1.397l.365-.217 3.793.994-.101-3.693.24-.382c.983-1.566 1.502-3.39 1.501-5.275C22.99 5.8 18.055 1.12 12.01 1.12c-2.926 0-5.677 1.14-7.747 3.212C2.193 6.405 1.05 9.155 1.05 12.08c0 2.923.77 5.666 2.23 7.728l.243.344-.997 3.642 3.743-.981.36.214a10.932 10.932 0 0 0 5.406 1.413h.001zM17.47 15.3c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347z"/>
@@ -9985,13 +10122,15 @@ export default function App() {
 
                     <button
                       type="button"
+                      disabled={linkPermanenteBloqueado}
                       onClick={async () => {
+                        if (linkPermanenteBloqueado) { mostrarToast(MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR, "error"); return; }
                         // Compartir guarda primero (2026-11-19) -- ver nota en handleEnviarWhatsApp.
                         const listo = await asegurarCodigoCortoParaEntregarLink();
                         if (!listo.ok) return;
                         window.open(aplicarModoMuestra(getShareUrl(selectedInvitadoIndex, listo.codigo)), "_blank");
                       }}
-                      className="w-full py-2.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold rounded-lg flex items-center justify-center gap-2 transition cursor-pointer shadow-xs active:scale-95"
+                      className="w-full py-2.5 bg-white hover:bg-slate-50 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed border border-slate-200 text-slate-700 text-xs font-bold rounded-lg flex items-center justify-center gap-2 transition cursor-pointer shadow-xs active:scale-95"
                       title="Abre el link de esta invitación tal como lo vería el invitado, en una pestaña nueva -- la invitación terminada, no la vista previa del editor"
                     >
                       🔗 Abrir link directo
@@ -11099,6 +11238,23 @@ export default function App() {
                     <span className="text-[11px] uppercase font-bold text-slate-500 block">
                       Invitados inscritos ({datos.invitados?.length || 0}):
                     </span>
+                    {/* Contador de familias con pases contra el tope del paquete (2026-12-02).
+                        Básico (pases a la carte) no tiene tope: solo se muestra el conteo. */}
+                    {topeFamiliasActual !== null ? (
+                      <div className={`mb-2 p-2 rounded-lg border text-[10px] leading-relaxed ${(datos.invitados?.length || 0) >= topeFamiliasActual ? "bg-rose-50 border-rose-200 text-rose-800" : "bg-indigo-50/60 border-indigo-100 text-indigo-800"}`}>
+                        <span className="font-bold">Familias con pases: {datos.invitados?.length || 0} / {topeFamiliasActual}</span>
+                        <span className="block">
+                          Tope de tu paquete {paquetes[datos.paquete ?? "basico"].nombre}{estadoComercialEditor && estadoComercialEditor.familiasExtra > 0 ? ` + ${estadoComercialEditor.familiasExtra} familia(s) extra compradas` : ""}. Al llegar al tope no se pueden dar de alta más familias.
+                        </span>
+                      </div>
+                    ) : (
+                      <p className="mb-2 text-[10px] text-indigo-700">Familias con pases: {datos.invitados?.length || 0} (pases a la carte en Básico, sin tope).</p>
+                    )}
+                    {linkPermanenteBloqueado && (
+                      <p className="mb-2 text-[10px] text-amber-700 bg-amber-50 border border-amber-200 rounded-lg p-2 leading-relaxed">
+                        🔒 {LEYENDA_LIBERA_AL_LIQUIDAR}: los links de cada familia son el link final, y se habilitan al registrar la liquidación.
+                      </p>
+                    )}
                     <span className="text-[10px] text-slate-400 block mb-2">
                       El campo "Mesa" es opcional (texto libre, ej. "Mesa 5") -- si se deja vacío, el pase del invitado no muestra nada de acomodo.
                     </span>
@@ -11115,7 +11271,9 @@ export default function App() {
                             <div className="flex items-center gap-1.5">
                               {/* Botón copiar link del invitado */}
                               <button
+                                disabled={linkPermanenteBloqueado}
                                 onClick={async () => {
+                                  if (linkPermanenteBloqueado) { mostrarToast(MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR, "error"); return; }
                                   // Compartir guarda primero (2026-11-19) -- ver nota en handleEnviarWhatsApp.
                                   const listo = await asegurarCodigoCortoParaEntregarLink();
                                   if (!listo.ok) return;
@@ -11137,7 +11295,9 @@ export default function App() {
                                   resolución (asegurarCodigoCortoParaEntregarLink + getShareUrl),
                                   sin reconstruirla por otro camino. */}
                               <button
+                                disabled={linkPermanenteBloqueado}
                                 onClick={async () => {
+                                  if (linkPermanenteBloqueado) { mostrarToast(MSG_ENTREGA_BLOQUEADA_HASTA_LIQUIDAR, "error"); return; }
                                   // Compartir guarda primero (2026-11-19) -- ver nota en handleEnviarWhatsApp.
                                   const listo = await asegurarCodigoCortoParaEntregarLink();
                                   if (!listo.ok) return;
@@ -11154,6 +11314,7 @@ export default function App() {
 
                               {/* Botón enviar por WhatsApp */}
                               <button
+                                disabled={linkPermanenteBloqueado}
                                 onClick={() => handleEnviarWhatsApp(index)}
                                 className="p-1 hover:bg-emerald-50 text-emerald-600 hover:text-emerald-700 rounded transition cursor-pointer"
                                 title="Enviar invitación personalizada directo por WhatsApp"
@@ -12091,6 +12252,8 @@ export default function App() {
                   const iconoEventoFila = TIPOS_EVENTO.find(t => t.id === tipoEventoDeFila(row))?.emoji || "🎂";
                   const linkFormularioFila = urlFormularioDatos(row);
                   const linkCheckinFila = urlControlAcceso(row);
+                  // Candado de entrega (2026-12-02): link permanente de "Invitación" y "link clásico".
+                  const linkFinalBloqueadoFila = !invitacionLiquidada(row.precio_total, row.precio_pagado);
                   return (
                     <div key={row.id} className={`border rounded-xl ${esLaCargada ? "border-indigo-400 bg-indigo-50/40" : "border-slate-200 bg-slate-50"}`}>
                       {/* Renglón compacto -- un solo clic expande/colapsa el detalle completo
@@ -12247,7 +12410,9 @@ export default function App() {
                         <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">🔗 Links de la clienta</p>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-[10px] font-semibold text-slate-600 w-24 shrink-0">Invitación</span>
-                          {row.link_invitacion ? (
+                          {linkFinalBloqueadoFila ? (
+                            <span className="flex-1 min-w-0 text-[10px] text-amber-700">🔒 {LEYENDA_LIBERA_AL_LIQUIDAR}: el link final se entrega al registrar la liquidación de esta invitación.</span>
+                          ) : row.link_invitacion ? (
                             <>
                               <span className="flex-1 min-w-0 text-[10px] text-slate-500 truncate font-mono">{row.link_invitacion}</span>
                               <button onClick={() => handleCopiarLinkInvitacionFila(row)} className="shrink-0 px-2 py-1 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded text-[10px] font-bold transition">Copiar</button>
@@ -12263,11 +12428,15 @@ export default function App() {
                             </>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 flex-wrap pl-[6.5rem]">
-                          <button onClick={() => handleCopiarLinkClasicoFila(row)} className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 underline">Copiar link clásico (el de siempre)</button>
-                          <button onClick={() => handleAbrirLinkClasicoFila(row)} className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 underline">Abrir</button>
-                          <button onClick={() => handleEnviarWhatsAppLinkClasicoFila(row)} className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 underline">WhatsApp</button>
-                        </div>
+                        {linkFinalBloqueadoFila ? (
+                          <p className="pl-[6.5rem] text-[10px] text-amber-700">🔒 Link clásico: {LEYENDA_LIBERA_AL_LIQUIDAR}.</p>
+                        ) : (
+                          <div className="flex items-center gap-2 flex-wrap pl-[6.5rem]">
+                            <button onClick={() => handleCopiarLinkClasicoFila(row)} className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 underline">Copiar link clásico (el de siempre)</button>
+                            <button onClick={() => handleAbrirLinkClasicoFila(row)} className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 underline">Abrir</button>
+                            <button onClick={() => handleEnviarWhatsAppLinkClasicoFila(row)} className="text-[10px] font-semibold text-indigo-600 hover:text-indigo-800 underline">WhatsApp</button>
+                          </div>
+                        )}
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-[10px] font-semibold text-slate-600 w-24 shrink-0">Revisión</span>
                           <span className="flex-1 min-w-0 text-[10px] text-slate-400">Link temporal ({REVISION_DIAS_VIGENCIA} días), sin marca de agua -- para que revise antes de liquidar.</span>
