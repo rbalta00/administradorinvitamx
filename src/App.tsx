@@ -86,7 +86,7 @@ const REGISTRO_CLIENTA_EVENTOS: { clave: string; nombre: string }[] = [
   { clave: "baby-shower", nombre: "Baby Shower" },
   { clave: "aniversario", nombre: "Aniversario" },
 ];
-const urlRegistroClienta = (clave: string): string => `${REGISTRO_CLIENTA_BASE}?evento=${clave}`;
+const urlRegistroClienta = (clave: string): string => `${REGISTRO_CLIENTA_BASE}/${clave}`;
 const nombreRegistroClienta = (clave: string): string => REGISTRO_CLIENTA_EVENTOS.find(e => e.clave === clave)?.nombre || clave;
 // Mensaje corto de WhatsApp del registro (mismo tono que el catálogo de respuestas).
 const mensajeRegistroClienta = (clave: string): string =>
