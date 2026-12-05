@@ -40,7 +40,7 @@ import jsQR from "jsqr";
 import { createClient } from "@supabase/supabase-js";
 import { InvitacionDatos, TemaConfig } from "./types";
 import { temas, paquetes, datosDefault, getFotosPorTema, getOrdenSeccionesEfectivo, PALETAS_COLOR_PERSONALIZADO, ITINERARIO_POR_TEMA } from "./data";
-import { generarHTMLFinal, TipoEvento, TEXTOS_POR_EVENTO, resolverTemaEfectivo, construirUrlGoogleFonts } from "./templates";
+import { generarHTMLFinal, TipoEvento, TEXTOS_POR_EVENTO, resolverTemaEfectivo, construirUrlGoogleFonts, tipoEventoDeDatos, normalizarTipoEventoDatos } from "./templates";
 import { FondoListo, FONDOS_LISTOS } from "./fondosListos";
 import { FotoLista, FOTOS_LISTAS } from "./fotosListas";
 import { sanearFotosListas, sanearFondosListos, fotosListasEfectivas, fondosListosEfectivos } from "./creativos";
@@ -136,6 +136,9 @@ interface InvitacionGuardadaRow {
   // `datos_completos->>tipoEvento` para poder mostrar el ícono/filtrar por evento sin pedir el
   // jsonb completo. Ausente o desconocido = "xv" (ver tipoEventoDeFila más abajo).
   tipoEvento?: TipoEvento | null;
+  // Respaldo del anterior: `datos_completos->>evento` (llave con la que el registro automático de
+  // la landing guarda el evento). Se usa solo si `tipoEvento` falta o no es válido (ver tipoEventoDeFila).
+  evento?: string | null;
   telefono_whatsapp: string | null;
   precio_total: number | null;
   precio_pagado: number | null;
@@ -441,8 +444,9 @@ const resolverFotosAlCambiarEvento = (
 // Resuelve el tipo de evento de una fila de "Mis Invitaciones" (campo ligero `tipoEvento`,
 // extraído server-side en list-invitaciones.ts) -- ausente o desconocido = "xv", mismo criterio
 // que templates.ts/textosEventoDe (toda invitación guardada antes de este campo es XV).
+// Orden de lectura: `tipoEvento` válido > `evento` válido (fichas del registro de la landing) > "xv".
 const tipoEventoDeFila = (row: InvitacionGuardadaRow): TipoEvento =>
-  (row.tipoEvento && TIPOS_EVENTO.some(t => t.id === row.tipoEvento)) ? row.tipoEvento : "xv";
+  tipoEventoDeDatos({ tipoEvento: row.tipoEvento, evento: row.evento }) ?? "xv";
 
 // Grupo del filtro "Todos/XV/Bodas/Cumpleaños/Otros" del panel "Mis Invitaciones" (pedido
 // 2026-11-19) -- bautizo, primera comunión, graduación, baby shower y aniversario caen todos
@@ -2610,7 +2614,7 @@ function IntakeForm({ invitacionId }: { invitacionId: string | null }) {
         setFichaCargada(true);
         setPedidoInfo({ estado: data.estado || null, precioTotal: data.precio_total ?? null, precioPagado: data.precio_pagado ?? null });
         const dc: Partial<InvitacionDatos> = data.datos_completos || {};
-        setTipoEventoCliente((dc.tipoEvento && TEXTOS_POR_EVENTO[dc.tipoEvento]) ? dc.tipoEvento : "xv");
+        setTipoEventoCliente(tipoEventoDeDatos(dc) ?? "xv");
         // Tema de ESTA invitación (ver comentario de `temaCliente` arriba) -- se resuelve con
         // la misma función que usa la invitación real del invitado, para que el formulario se
         // vista exactamente igual (colores/tipografía, y los overrides de "A Medida" si los
@@ -5617,7 +5621,7 @@ export default function App() {
         ...row,
         ...data,
         paquete: (data?.datos_completos?.paquete as "basico" | "premium" | "deluxe" | undefined) ?? row.paquete,
-        tipoEvento: (data?.datos_completos?.tipoEvento as TipoEvento | undefined) ?? row.tipoEvento
+        tipoEvento: tipoEventoDeDatos(data?.datos_completos) ?? row.tipoEvento
       };
       setListaInvitaciones(prev => prev.map(r => r.id === row.id ? filaCompleta : r));
       return filaCompleta;
@@ -5749,7 +5753,7 @@ export default function App() {
     // Cloudinary/Supabase, solo dejaba de verse el link guardado en el editor) hasta volver a
     // subirlos a mano.
     setDatos({
-      ...fila.datos_completos,
+      ...normalizarTipoEventoDatos(fila.datos_completos),
       bgImages: {
         ...(fila.datos_completos.bgImages || {}),
         ...(datos.bgImages || {}),
@@ -5923,7 +5927,7 @@ export default function App() {
     // dependan del paquete, ej. "Galería") se conserva intacto -- lo que hace
     // recalcularSeccionesPorPaquete.
     const datosParaClon: InvitacionDatos = {
-      ...fila.datos_completos,
+      ...normalizarTipoEventoDatos(fila.datos_completos),
       controlAccesoQR: false,
       seccionesExcluidas: recalcularSeccionesPorPaquete(fila.datos_completos.seccionesExcluidas, fila.datos_completos.paquete),
       // Acomodo de mesas (2026-11-29): el salón y las asignaciones son de la boda/evento original,
@@ -13086,8 +13090,7 @@ export default function App() {
                             }
                             const siCount = confs.filter(c => c.asistencia === "si");
                             const totalPersonas = siCount.reduce((acc, c) => acc + (c.num_personas || 1), 0);
-                            const tipoEventoFila = row.datos_completos?.tipoEvento;
-                            const fraseConfirmacionFila = TEXTOS_POR_EVENTO[(tipoEventoFila && TEXTOS_POR_EVENTO[tipoEventoFila]) ? tipoEventoFila : "xv"].fraseConfirmacion;
+                            const fraseConfirmacionFila = TEXTOS_POR_EVENTO[tipoEventoDeFila(row)].fraseConfirmacion;
                             const copiarRecordatorio = (nombreInvitado: string) => {
                               const msg = `¡Hola ${nombreInvitado}! 🌸 Nos encantaría contar con tu confirmación de asistencia ${fraseConfirmacionFila} ${nombreReal(row.nombre_quinceanera) || "nuestra fiesta"}. ¿Nos confirmas cuando puedas? ¡Gracias!`;
                               navigator.clipboard.writeText(msg).then(() => mostrarToast("Mensaje copiado", "success")).catch(() => {});
