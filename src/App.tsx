@@ -40,7 +40,7 @@ import jsQR from "jsqr";
 import { createClient } from "@supabase/supabase-js";
 import { InvitacionDatos, TemaConfig } from "./types";
 import { temas, paquetes, datosDefault, getFotosPorTema, getOrdenSeccionesEfectivo, PALETAS_COLOR_PERSONALIZADO, ITINERARIO_POR_TEMA } from "./data";
-import { generarHTMLFinal, TipoEvento, TEXTOS_POR_EVENTO, resolverTemaEfectivo, construirUrlGoogleFonts, tipoEventoDeDatos, normalizarTipoEventoDatos } from "./templates";
+import { generarHTMLFinal, TipoEvento, TEXTOS_POR_EVENTO, resolverTemaEfectivo, construirUrlGoogleFonts, tipoEventoDeDatos, normalizarTipoEventoDatos, completarDatosMinimos } from "./templates";
 import { FondoListo, FONDOS_LISTOS } from "./fondosListos";
 import { FotoLista, FOTOS_LISTAS } from "./fotosListas";
 import { sanearFotosListas, sanearFondosListos, fotosListasEfectivas, fondosListosEfectivos } from "./creativos";
@@ -277,6 +277,20 @@ const TIPOS_EVENTO: { id: TipoEvento; label: string; emoji: string }[] = [
   { id: "baby-shower", label: "Baby Shower", emoji: "👶" },
   { id: "aniversario", label: "Aniversario", emoji: "💍" }
 ];
+
+// Texto de la pantalla de carga del enlace público /v/<codigo> (2026-12-05), según el evento de la
+// ficha. Mientras la ficha no esté resuelta se usa TEXTO_CARGA_VISTA_NEUTRO (nunca "15 años" por default).
+const TEXTO_CARGA_VISTA_POR_EVENTO: Record<TipoEvento, string> = {
+  xv: "Abriendo tu invitación digital de 15 años...",
+  boda: "Abriendo tu invitación digital de boda...",
+  cumpleanos: "Abriendo tu invitación digital de cumpleaños...",
+  bautizo: "Abriendo tu invitación digital de bautizo...",
+  "primera-comunion": "Abriendo tu invitación digital de primera comunión...",
+  graduacion: "Abriendo tu invitación digital de graduación...",
+  "baby-shower": "Abriendo tu invitación digital de baby shower...",
+  aniversario: "Abriendo tu invitación digital de aniversario...",
+};
+const TEXTO_CARGA_VISTA_NEUTRO = "Abriendo tu invitación digital...";
 
 // Botones de alta del modal "Nuevo Cliente" (2026-11-28, Cumpleaños dividido en niña/niño por
 // decisión del dueño). `grupo` solo se usa para elegir el set de fotos del grupo correspondiente.
@@ -4703,6 +4717,7 @@ export default function App() {
   // Se queda sin efecto en modo vista/catálogo/intake porque esas rutas nunca llegan a montar este
   // efecto como editor real (view mode sobreescribe document entero con document.write más abajo).
   useEffect(() => {
+    if (isViewMode) return; // la vista pública tiene su propio título (ver efecto "Título público" más abajo)
     document.title = datos?.nombre?.trim() ? `${datos.nombre.trim()} — Editor XV` : "Invitación sin guardar — Editor XV";
   }, [datos?.nombre]);
 
@@ -8110,7 +8125,7 @@ export default function App() {
             ? (dc.invitados || []).find(inv => inv.nombre.trim().toLowerCase() === famParam.trim().toLowerCase()) || null
             : null);
         setDatos({
-          ...normalizarTipoEventoDatos(dc),
+          ...completarDatosMinimos(normalizarTipoEventoDatos(dc)),
           invitados: invitadoFam ? [invitadoFam] : [],
           bgImages: { ...(dc.bgImages || {}), ...(datos.bgImages || {}) }
         });
@@ -8209,6 +8224,19 @@ export default function App() {
     resolver();
     return () => { cancelado = true; };
   }, [rutaCortaEstado]);
+
+  // Título de la vista pública (2026-12-05): nunca "Editor XV". Mientras /v/<codigo> carga, no se
+  // usa el nombre del relleno de datos; ya resuelta la ficha, nombre + evento, o forma neutra.
+  useEffect(() => {
+    if (!isViewMode) return;
+    // Solo cuenta como resuelta una ficha cargada ("listo") o un link largo que trae sus datos
+    // ("ninguno"). En "cargando" o "no-encontrado", `datos` es el relleno de ejemplo: no se usa.
+    const resuelta = linkCortoEstado === "listo" || linkCortoEstado === "ninguno";
+    const nombre = resuelta ? datos?.nombre?.trim() : "";
+    const evento = resuelta ? tipoEventoDeDatos(datos) : undefined;
+    const etiqueta = evento ? TIPOS_EVENTO.find(t => t.id === evento)?.label : undefined;
+    document.title = nombre ? (etiqueta ? `${nombre} — ${etiqueta}` : nombre) : "Invitación digital — InvitaMX";
+  }, [isViewMode, linkCortoEstado, datos?.nombre, datos?.tipoEvento]);
 
   // Reemplazar el DOM de la página para la vista de los invitados (isViewMode = true)
   // Esto elimina las restricciones severas de iframe y sandbox del navegador,
@@ -8371,7 +8399,13 @@ export default function App() {
     return (
       <div className="w-screen h-screen fixed inset-0 flex flex-col items-center justify-center bg-slate-50 z-50">
         <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600 mb-3"></div>
-        <p className="text-xs text-slate-500 font-medium font-sans">Abriendo tu invitación digital de 15 años...</p>
+        <p className="text-xs text-slate-500 font-medium font-sans">{(() => {
+          // Solo cuando la ficha ya está resuelta (o es un link largo con su propio estado); antes
+          // de eso, el datos de relleno no es confiable y se usa el texto neutro.
+          const resuelta = linkCortoEstado === "listo" || linkCortoEstado === "ninguno";
+          const evento = resuelta ? tipoEventoDeDatos(datos) : undefined;
+          return evento ? TEXTO_CARGA_VISTA_POR_EVENTO[evento] : TEXTO_CARGA_VISTA_NEUTRO;
+        })()}</p>
       </div>
     );
   }

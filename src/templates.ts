@@ -540,6 +540,37 @@ export const normalizarTipoEventoDatos = <T extends { tipoEvento?: unknown; even
   return resuelto ? ({ ...dc, tipoEvento: resuelto } as T) : dc;
 };
 
+// Completa con valores NEUTROS (vacíos, nunca datos de ejemplo) los campos que generarHTMLFinal
+// necesita y que una ficha mínima -- p. ej. la que crea el registro automático de la landing --
+// puede no traer. Solo rellena lo que falta; lo que ya viene guardado no se toca. El paquete
+// faltante usa "basico", el mismo default que usa el Generador al crear un cliente nuevo; solo
+// afecta qué secciones se muestran, nunca precios ni textos del evento.
+export const completarDatosMinimos = <T extends Partial<InvitacionDatos>>(dc: T): T => {
+  const paqueteValido = dc.paquete === "basico" || dc.paquete === "premium" || dc.paquete === "deluxe";
+  return {
+    ...dc,
+    paquete: paqueteValido ? dc.paquete : "basico",
+    nombre: dc.nombre ?? "",
+    fecha: dc.fecha ?? "",
+    mensajeBienvenida: dc.mensajeBienvenida ?? "",
+    ceremonia: { lugar: "", hora: "", direccion: "", maps: "", ...(dc.ceremonia || {}) } as InvitacionDatos["ceremonia"],
+    recepcion: { lugar: "", hora: "", direccion: "", maps: "", ...(dc.recepcion || {}) } as InvitacionDatos["recepcion"],
+    itinerario: dc.itinerario ?? [],
+    dressCode: dc.dressCode ?? "",
+    colorSugerido: dc.colorSugerido ?? [],
+    padres: dc.padres ?? [],
+    padrinos: dc.padrinos ?? [],
+    mesaRegalos: dc.mesaRegalos ?? "",
+    datosBancarios: dc.datosBancarios ?? "",
+    fotos: dc.fotos ?? [],
+    hashtag: dc.hashtag ?? "",
+    whatsappConfirmacion: dc.whatsappConfirmacion ?? "",
+    cancion: dc.cancion ?? "",
+    linkPersonalizado: dc.linkPersonalizado ?? "",
+    invitados: dc.invitados ?? [],
+  } as T;
+};
+
 // Parámetros exactos de Google Fonts (pesos/itálicas) para cada familia usada por algún tema.
 // Antes se pedían las ~17 familias de TODOS los temas en cada invitación; ahora solo se piden
 // las 2-3 que el tema actual realmente usa (fontHeading/fontBody/fontCursive), lo que reduce
