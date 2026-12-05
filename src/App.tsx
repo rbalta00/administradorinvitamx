@@ -5768,7 +5768,7 @@ export default function App() {
     // Cloudinary/Supabase, solo dejaba de verse el link guardado en el editor) hasta volver a
     // subirlos a mano.
     setDatos({
-      ...normalizarTipoEventoDatos(fila.datos_completos),
+      ...completarDatosMinimos(normalizarTipoEventoDatos(fila.datos_completos)),
       bgImages: {
         ...(fila.datos_completos.bgImages || {}),
         ...(datos.bgImages || {}),
