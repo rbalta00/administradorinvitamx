@@ -514,6 +514,32 @@ export const textosEventoDe = (
 ): TextosEvento =>
   (idiomaDe(idioma) === "en" ? TEXTOS_POR_EVENTO_EN : TEXTOS_POR_EVENTO)[(tipo && TEXTOS_POR_EVENTO[tipo]) ? tipo : "xv"];
 
+// Tipo de evento válido (una de las llaves de TEXTOS_POR_EVENTO), con guarda de tipo.
+export const esTipoEvento = (valor: unknown): valor is TipoEvento =>
+  typeof valor === "string" && Object.prototype.hasOwnProperty.call(TEXTOS_POR_EVENTO, valor);
+
+// Resuelve el tipo de evento de una ficha guardada (datos_completos). Orden de lectura:
+// 1) `tipoEvento` si es válido; 2) `evento` si es válido (las fichas que crea el registro
+// automático de la landing guardan el evento con esa llave); 3) undefined -- quien llama decide
+// el respaldo (en el Generador, "xv", igual que siempre).
+export const tipoEventoDeDatos = (
+  dc: { tipoEvento?: unknown; evento?: unknown } | null | undefined
+): TipoEvento | undefined => {
+  const tipo = dc?.tipoEvento;
+  if (esTipoEvento(tipo)) return tipo;
+  const evento = dc?.evento;
+  if (esTipoEvento(evento)) return evento;
+  return undefined;
+};
+
+// Devuelve la misma ficha con `tipoEvento` ya resuelto cuando solo venía bajo `evento`. Si
+// `tipoEvento` ya era válido, o no hay ningún evento reconocible, regresa el objeto intacto.
+export const normalizarTipoEventoDatos = <T extends { tipoEvento?: unknown; evento?: unknown }>(dc: T): T => {
+  if (esTipoEvento(dc.tipoEvento)) return dc;
+  const resuelto = tipoEventoDeDatos(dc);
+  return resuelto ? ({ ...dc, tipoEvento: resuelto } as T) : dc;
+};
+
 // Parámetros exactos de Google Fonts (pesos/itálicas) para cada familia usada por algún tema.
 // Antes se pedían las ~17 familias de TODOS los temas en cada invitación; ahora solo se piden
 // las 2-3 que el tema actual realmente usa (fontHeading/fontBody/fontCursive), lo que reduce
