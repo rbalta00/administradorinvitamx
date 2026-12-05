@@ -5942,7 +5942,7 @@ export default function App() {
     // dependan del paquete, ej. "Galería") se conserva intacto -- lo que hace
     // recalcularSeccionesPorPaquete.
     const datosParaClon: InvitacionDatos = {
-      ...normalizarTipoEventoDatos(fila.datos_completos),
+      ...completarDatosMinimos(normalizarTipoEventoDatos(fila.datos_completos)),
       controlAccesoQR: false,
       seccionesExcluidas: recalcularSeccionesPorPaquete(fila.datos_completos.seccionesExcluidas, fila.datos_completos.paquete),
       // Acomodo de mesas (2026-11-29): el salón y las asignaciones son de la boda/evento original,
