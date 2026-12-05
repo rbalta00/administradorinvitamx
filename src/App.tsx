@@ -8110,7 +8110,7 @@ export default function App() {
             ? (dc.invitados || []).find(inv => inv.nombre.trim().toLowerCase() === famParam.trim().toLowerCase()) || null
             : null);
         setDatos({
-          ...dc,
+          ...normalizarTipoEventoDatos(dc),
           invitados: invitadoFam ? [invitadoFam] : [],
           bgImages: { ...(dc.bgImages || {}), ...(datos.bgImages || {}) }
         });
