@@ -4306,7 +4306,7 @@ function RecoveryPage() {
 
 // Componente «Fondos listos» (2026-11-22, v1 de este mismo prompt) -- extraído del bloque que
 // antes vivía solo en PARTE 1b (Gestión de Imágenes) para poder renderizarlo TAMBIÉN junto al
-// selector de Tipo de Evento (pestaña Información Esencial), compartiendo el mismo estado
+// selector de Tipo de Evento (pestaña Tema/Paquete), compartiendo el mismo estado
 // (`datos.fondosGaleriaPorEvento`) y los mismos handlers -- elegir en un lugar se refleja en el
 // otro de inmediato, no son dos copias independientes.
 function BloqueFondosListos({
@@ -5494,7 +5494,7 @@ export default function App() {
   };
 
   // Cambia el tipo de evento de la invitación actual (selector "Tipo de Evento", pestaña
-  // "Quinceañera"/datos principales). Solo rellena mensaje de bienvenida/itinerario con un
+  // "Tema/Paquete"). Solo rellena mensaje de bienvenida/itinerario con un
   // ejemplo del tipo nuevo cuando el actual sigue siendo exactamente un default "de fábrica"
   // conocido -- si el admin (o el cliente desde su propio formulario) ya los editó, se
   // respetan tal cual, nunca se sobreescriben. Nada de esto toca temas, paquetes, precios ni
@@ -10253,22 +10253,10 @@ export default function App() {
               <div className="space-y-4 animate-fadeIn">
                 <h3 className="text-sm font-semibold text-indigo-600 mb-2">Información Esencial</h3>
 
+                {/* Registro de clienta: lee claveRegistroEditor de datos.tipoEvento. El selector de
+                    Tipo de Evento vive en la pestaña Tema/Paquete. */}
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">Tipo de Evento</label>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                    {TIPOS_EVENTO.map(t => (
-                      <button
-                        key={t.id}
-                        type="button"
-                        onClick={() => handleSeleccionarTipoEvento(t.id)}
-                        className={`px-2 py-2 rounded-lg border text-[11px] font-bold transition flex flex-col items-center gap-0.5 cursor-pointer ${(datos.tipoEvento || "xv") === t.id ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"}`}
-                      >
-                        <span className="text-base">{t.emoji}</span>
-                        <span>{t.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap">
                     <span className="text-[10px] font-semibold text-slate-500">Registro de clienta:</span>
                     <button
                       type="button"
@@ -10294,9 +10282,8 @@ export default function App() {
                     >
                       WhatsApp registro
                     </button>
-                    {!claveRegistroEditor && <span className="text-[10px] font-bold text-amber-700">Primero elige el evento</span>}
+                    {!claveRegistroEditor && <span className="text-[10px] font-bold text-amber-700">Elige el evento en la pestaña Tema/Paquete</span>}
                   </div>
-                  <p className="text-[10px] text-slate-500 mt-1">Solo cambia las palabras que ve el invitado (portada, apertura, etc.) -- el tema, el paquete y las secciones siguen siendo los mismos para cualquier tipo de evento.</p>
                 </div>
 
                 <div>
@@ -10322,7 +10309,7 @@ export default function App() {
                 </div>
 
                 {/* NUEVO (2026-11-22, v1 de este mismo prompt): el mismo bloque «Fondos listos»
-                    de Gestión de Imágenes, repetido aquí junto al selector de evento -- mismo
+                    de Gestión de Imágenes, repetido aquí (el selector de evento ahora vive en Tema/Paquete) -- mismo
                     estado/handlers (BloqueFondosListos), nunca dos copias independientes. Solo
                     se muestra si el evento elegido ya tiene fondos (hoy: solo Boda) -- si no,
                     no se renderiza nada, ni una caja vacía ni texto. */}
@@ -10999,7 +10986,7 @@ export default function App() {
                 </div>
 
                 {/* PARTE 1b: FONDOS LISTOS DE GALERÍA, POR TIPO DE EVENTO (2026-11-22, v1:
-                    componente compartido también en la pestaña Información Esencial, ver
+                    componente compartido también en la pestaña Quinceañera, ver
                     BloqueFondosListos arriba del componente App). A diferencia del bloque de
                     arriba (fondo subido a mano, por TEMA), aquí se elige con un clic uno de los
                     fondos predefinidos de fondosListos.ts, atado al EVENTO actual de esta
