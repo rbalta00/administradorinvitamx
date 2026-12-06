@@ -12310,7 +12310,9 @@ export default function App() {
                   const expandida = invitacionFilaExpandidaId === row.id;
                   const estatusLabelFila = ESTATUS_PEDIDO.find(e => e.id === (row.estado || "cotizacion"))?.label || row.estado || "";
                   const faltaFila = (row.precio_total || 0) - (row.precio_pagado || 0);
-                  const iconoEventoFila = TIPOS_EVENTO.find(t => t.id === tipoEventoDeFila(row))?.emoji || "🎂";
+                  const tipoEventoInfoFila = TIPOS_EVENTO.find(t => t.id === tipoEventoDeFila(row));
+                  const iconoEventoFila = tipoEventoInfoFila?.emoji || "🎂";
+                  const etiquetaEventoFila = tipoEventoInfoFila?.label || "XV Años";
                   const linkFormularioFila = urlFormularioDatos(row);
                   const linkCheckinFila = urlControlAcceso(row);
                   // Candado de entrega (2026-12-02): link permanente de "Invitación" y "link clásico".
@@ -12332,7 +12334,10 @@ export default function App() {
                         >
                           {expandida ? <ChevronDown className="w-3.5 h-3.5 text-slate-500" /> : <ChevronRight className="w-3.5 h-3.5 text-slate-500" />}
                         </button>
-                        <span className="shrink-0" title={TIPOS_EVENTO.find(t => t.id === tipoEventoDeFila(row))?.label}>{iconoEventoFila}</span>
+                        <span className="shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-white border border-slate-200 text-[10px] font-bold text-slate-700 whitespace-nowrap" title="Tipo de evento">
+                          <span>{iconoEventoFila}</span>
+                          <span>{etiquetaEventoFila}</span>
+                        </span>
                         <span className="text-sm font-bold text-slate-900 truncate">{nombreReal(row.nombre_quinceanera) || "Sin nombre"}</span>
                         {row.clientes?.folio != null && (
                           // Folio de clienta (2026-11-22, "Folio de clienta en el administrador"):
@@ -12369,6 +12374,51 @@ export default function App() {
                         >
                           Abrir en editor
                         </button>
+                        {/* Botones esenciales a la vista (2026-12-06): link de la invitación y
+                            «Enviar formulario» sin tener que expandir la fila. Reutilizan los mismos
+                            handlers del detalle expandido; el candado de entrega (link final solo al
+                            liquidar) se respeta igual que allá. */}
+                        <div className="w-full flex items-center gap-1.5 flex-wrap pl-5">
+                          <span className="text-[10px] font-semibold text-slate-500 mr-0.5">Invitación:</span>
+                          {linkFinalBloqueadoFila ? (
+                            <span className="text-[10px] text-amber-700">🔒 {LEYENDA_LIBERA_AL_LIQUIDAR}</span>
+                          ) : row.link_invitacion ? (
+                            <>
+                              <button onClick={() => handleCopiarLinkInvitacionFila(row)} className="shrink-0 px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded text-[10px] font-bold transition">Copiar</button>
+                              <button onClick={() => handleAbrirLinkInvitacionFila(row)} className="shrink-0 px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded text-[10px] font-bold transition">Abrir</button>
+                              <button onClick={() => handleEnviarWhatsAppLinkInvitacionFila(row)} className="shrink-0 px-2.5 py-1.5 bg-[#25D366] hover:bg-[#20ba56] text-white rounded text-[10px] font-bold transition">WhatsApp</button>
+                            </>
+                          ) : (
+                            <>
+                              <button onClick={() => handleCopiarLinkInvitacionFila(row)} className="shrink-0 px-2.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded text-[10px] font-bold transition">Generar y copiar</button>
+                              <button onClick={() => handleAbrirLinkInvitacionFila(row)} className="shrink-0 px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded text-[10px] font-bold transition">Generar y abrir</button>
+                              <button onClick={() => handleEnviarWhatsAppLinkInvitacionFila(row)} className="shrink-0 px-2.5 py-1.5 bg-[#25D366] hover:bg-[#20ba56] text-white rounded text-[10px] font-bold transition">Generar y enviar</button>
+                            </>
+                          )}
+                          <span className="text-slate-300 mx-0.5">|</span>
+                          <button onClick={() => setFormularioEnvioAbiertoId(prev => prev === row.id ? null : row.id)} className="shrink-0 px-2.5 py-1.5 bg-[#25D366] hover:bg-[#20ba56] text-white rounded text-[10px] font-bold transition">Enviar formulario</button>
+                        </div>
+                        {!expandida && formularioEnvioAbiertoId === row.id && (
+                          <div className="w-full ml-5 flex items-center gap-2 flex-wrap rounded-lg bg-white border border-slate-200 p-2">
+                            <button
+                              onClick={() => handleEnviarFormularioDatos(row)}
+                              disabled={!row.telefono_whatsapp?.trim()}
+                              title={row.telefono_whatsapp?.trim() ? "Abre WhatsApp con el mensaje y el link del formulario" : "Esta invitación no tiene WhatsApp registrado"}
+                              className="shrink-0 px-2.5 py-1.5 bg-[#25D366] hover:bg-[#20ba56] disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white rounded text-[10px] font-bold transition"
+                            >
+                              Enviar por WhatsApp
+                            </button>
+                            <button
+                              onClick={() => copiarLinkClienta(linkFormularioFila)}
+                              className="shrink-0 px-2.5 py-1.5 bg-white hover:bg-slate-50 border border-slate-200 text-slate-600 rounded text-[10px] font-bold transition"
+                            >
+                              Copiar link
+                            </button>
+                            {!row.telefono_whatsapp?.trim() && (
+                              <span className="text-[10px] text-amber-600 font-semibold">Sin WhatsApp registrado: usa «Copiar link».</span>
+                            )}
+                          </div>
+                        )}
                       </div>
 
                       {expandida && (
