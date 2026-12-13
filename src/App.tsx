@@ -6060,6 +6060,7 @@ export default function App() {
   // advertencia lo dice explícito: no es solo el registro del panel, también se van sus pagos/RSVP
   // y el enlace público (/v/<codigo>) deja de abrir.
   const handleEliminarInvitacionPasada = (row: InvitacionGuardadaRow) => {
+    if (!puedeEliminarPasadas) return; // defensa: solo Isaac (ver puedeEliminarPasadas)
     if (!invitacionEsPasada(row)) return; // defensa: este botón solo existe para eventos pasados/archivados
     const nombre = nombreReal(row.nombre_quinceanera) || "esta invitación";
     const tipo = TIPOS_EVENTO.find(t => t.id === tipoEventoDeFila(row))?.label || "XV Años";
@@ -9030,6 +9031,10 @@ export default function App() {
     return dias >= 0 && dias <= 14;
   };
   const invitacionEsPasada = (row: InvitacionGuardadaRow) => row.estado === "evento_pasado" || row.estado === "archivada";
+  // Solo Isaac puede eliminar invitaciones de eventos pasados (decisión suya, 2026-12-13). Se usa
+  // el mismo login de Basic Auth que ya distingue isaac/vladimir/nidia/admin (usuarioActual, de
+  // /api/whoami). Mientras el usuario no se haya resuelto (null) o sea cualquier otro, no hay botón.
+  const puedeEliminarPasadas = (usuarioActual || "").trim().toLowerCase() === "isaac";
   const invitacionesUrgentes = listaInvitaciones.filter(row => invitacionEsProxima(row) && invitacionTienePendiente(row));
   const invitacionesActivasTab = listaInvitaciones.filter(row => !invitacionEsPasada(row));
   const invitacionesPasadasTab = listaInvitaciones.filter(invitacionEsPasada);
@@ -12340,7 +12345,7 @@ export default function App() {
 
             {listaInvitaciones.length > 0 && pestanaListaInvitaciones === "pasados" && (
               <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 mb-3 leading-relaxed">
-                Aquí se <strong>conservan</strong> las invitaciones de eventos que ya pasaron (y las archivadas). Se abren igual que las demás con «Abrir en editor». Nada se borra solo: únicamente tú puedes eliminarlas con el botón «Eliminar», que siempre pide confirmación antes de borrar.
+                Aquí se <strong>conservan</strong> las invitaciones de eventos que ya pasaron (y las archivadas). Se abren igual que las demás con «Abrir en editor». Nada se borra solo.{puedeEliminarPasadas ? " Solo tú (Isaac) puedes eliminarlas, con el botón «Eliminar», que siempre pide confirmación antes de borrar." : " La eliminación está reservada a Isaac."}
               </p>
             )}
 
@@ -12500,7 +12505,7 @@ export default function App() {
                         {/* «Eliminar» solo existe en la pestaña «Eventos pasados» (2026-12-13): esas
                             invitaciones se conservan y solo se borran cuando Isaac lo decide, siempre
                             tras el diálogo de confirmación de handleEliminarInvitacionPasada. */}
-                        {pestanaListaInvitaciones === "pasados" && (
+                        {pestanaListaInvitaciones === "pasados" && puedeEliminarPasadas && (
                           <button
                             type="button"
                             onClick={() => handleEliminarInvitacionPasada(row)}

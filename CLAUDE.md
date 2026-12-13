@@ -42,7 +42,7 @@ Decisión de Isaac: las invitaciones de eventos pasados se CONSERVAN visibles y 
 - **Las 4 FK hacia `invitaciones` (`confirmaciones`, `abonos`, `avisos_pago`, `checkins`) son `ON DELETE CASCADE`** (verificado en la base real, solo lectura de `pg_constraint`): borrar una invitación también borra sus RSVP, **sus abonos/pagos** (baja el histórico del dashboard de Ingresos) y sus check-ins. El diálogo lo dice y recomienda bajar antes «Descargar respaldo (JSON)».
 - `confirmModal` ganó `textoAceptar?`/`destructivo?` opcionales (sin ellos se ve igual que siempre).
 - En la pestaña pasados se oculta «Eliminar registro» del menú ⋯ (su texto viejo dice que el link sigue abriendo, falso con links cortos); en las vigentes ese menú y su texto **no se tocaron** y siguen así — pendiente decidir si se actualiza esa advertencia.
-- No hay restricción por usuario (isaac/vladimir/nidia/admin): cualquiera con acceso al editor ve el botón; la protección es la confirmación. No se tocó invitación pública, RSVP, mesas, cobros, Panel WhatsApp ni la landing.
+- **Solo Isaac**: el botón existe únicamente si `usuarioActual` (login Basic Auth vía `/api/whoami`) es `isaac` (`puedeEliminarPasadas`, comparado sin mayúsculas); el handler también lo valida. vladimir/nidia/admin no lo ven ni pueden ejecutarlo. Nota: `/api/whoami` solo lee el header, así que la restricción es de interfaz, no de servidor (el borrado va con la anon key directo a Supabase, igual que el resto de la app). No se tocó invitación pública, RSVP, mesas, cobros, Panel WhatsApp ni la landing.
 
 ## Acomodo de mesas: cruce con RSVP, aviso de sobrecupo y ocupación al asignar (2026-12-13)
 
