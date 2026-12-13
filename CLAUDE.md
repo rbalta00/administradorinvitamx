@@ -35,6 +35,14 @@ Entrada escrita por Muse (el asistente de Isaac) a petición suya, para que cual
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Acomodo de mesas: cruce con RSVP, aviso de sobrecupo y ocupación al asignar (2026-12-13)
+
+Completa el acomodo de mesas ya existente (commit `2062135`: `src/acomodoMesas.ts` + `src/PanelAcomodoMesas.tsx`; mesas en `datos.mesas`, asignación escribiendo el `mesa` de cada familia, así el pase y el link corto `m` siguen igual). **No se tocó `templates.ts`, el pase ni los links.**
+- **Faltantes cruzados con RSVP**: el editor lee `confirmaciones` de la invitación abierta (solo lectura, al abrir «Lista Pases» y con «↻ Actualizar RSVP»; mismo cruce por nombre que «Mis Invitaciones», manda la respuesta más reciente). «Familias sin mesa» muestra primero las **confirmadas sin mesa** (resaltadas), luego sin respuesta y no asisten. Sin invitación guardada o si la lectura falla, el acomodo funciona igual y el panel lo avisa.
+- **Sobrecupo**: aviso general arriba del panel (cuántas mesas y cuántos lugares de más), toast al asignar una familia que hace que la mesa se pase, y cada opción del selector muestra `Mesa 1 · 7/10` y `⚠️ se pasa`. Sigue siendo aviso, no bloqueo. Los lugares se cuentan por pases asignados, no por RSVP.
+- El campo libre «Mesa» de «Lista Pases» sugiere las mesas definidas (`datalist`), sigue siendo texto libre. La hoja imprimible marca «(confirmó)»/«(no asiste)» en las familias sin mesa cuando hay RSVP cargado.
+- Lógica nueva y pura en `acomodoMesas.ts` (`estadoRSVPPorFamilia`, `ocupacionAlAsignar`); verificada con un script de Node (sobrecupo, RSVP duplicado, renombrar/borrar, HTML escapado) y en el navegador con el panel real. `npm run build` limpio; `tsc` con los mismos 6 errores preexistentes. Sin escrituras a Supabase.
+
 ## Fix v2: "Ver Demo en Vivo" embebido ya no abre pestaña nueva, se redimensiona por postMessage (2026-11-27, commit `f5c5e4a` + `a3a551d` en invitacionmx-landing)
 
 Seguimiento directo de la entrada de abajo (v1, mismo bug). El usuario pidió "arréglalo que

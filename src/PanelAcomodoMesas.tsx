@@ -2,7 +2,13 @@
 // Toda la lógica de datos vive en src/acomodoMesas.ts; este componente solo presenta y llama a
 // los handlers que le pasa App.tsx. Solo se renderiza cuando la invitación tiene pases activos.
 import { useEffect, useState } from "react";
-import { MesaSalon, InvitadoDatos, LUGARES_MESA_DEFAULT, resumenAcomodo } from "./acomodoMesas";
+import {
+  MesaSalon, InvitadoDatos, ConfirmacionMinima, ResumenAcomodo, FamiliaAcomodo,
+  LUGARES_MESA_DEFAULT, resumenAcomodo, ocupacionAlAsignar
+} from "./acomodoMesas";
+
+/** Estado de la carga de confirmaciones RSVP que hace App.tsx para cruzarlas con las familias. */
+export type EstadoCargaRSVP = "sin-guardar" | "cargando" | "listo" | "error";
 
 interface Props {
   mesas: MesaSalon[];
@@ -14,6 +20,10 @@ interface Props {
   onBorrarMesa: (index: number) => void;
   onAsignarFamilia: (indexInvitado: number, nombreMesa: string) => void;
   onImprimir: () => void;
+  /** Respuestas de RSVP de esta invitación (null = aún no cargadas / no disponibles). */
+  confirmaciones: ConfirmacionMinima[] | null;
+  estadoRSVP: EstadoCargaRSVP;
+  onRefrescarRSVP: () => void;
 }
 
 const inputClase = "px-2 py-1.5 bg-white border border-slate-200 rounded-md text-xs text-slate-800 outline-none focus:border-indigo-500";
@@ -94,15 +104,37 @@ function FilaMesaEditable({
   );
 }
 
-/** Selector de mesa para una familia. Si su texto de mesa ya no coincide con ninguna mesa
- *  (dato escrito a mano antes de este panel), aparece como opción aparte para no perderlo. */
+/** Insignia de la respuesta de RSVP de una familia. */
+function InsigniaRSVP({ familia, cargado }: { familia: FamiliaAcomodo; cargado: boolean }) {
+  if (!cargado) return null;
+  if (familia.rsvp === "si") {
+    return (
+      <span className="shrink-0 text-[10px] font-bold text-emerald-600" title="Confirmó asistencia por RSVP">
+        ✅ confirmó{familia.personasConfirmadas ? ` (${familia.personasConfirmadas})` : ""}
+      </span>
+    );
+  }
+  if (familia.rsvp === "no") {
+    return <span className="shrink-0 text-[10px] font-bold text-rose-500" title="Dijo que no asiste">❌ no asiste</span>;
+  }
+  return <span className="shrink-0 text-[10px] font-bold text-slate-400" title="Aún no responde el RSVP">⏳ sin respuesta</span>;
+}
+
+/** Selector de mesa para una familia. Cada opción muestra cuántos lugares quedarían ocupados si
+ *  la familia se sienta ahí, y avisa con ⚠️ cuando se pasaría. Si su texto de mesa ya no coincide
+ *  con ninguna mesa (dato escrito a mano antes de este panel), aparece como opción aparte para no
+ *  perderlo. */
 function SelectorMesaFamilia({
   valorActual,
   mesas,
+  resumen,
+  familia,
   onCambiar
 }: {
   valorActual: string;
   mesas: MesaSalon[];
+  resumen: ResumenAcomodo;
+  familia: FamiliaAcomodo;
   onCambiar: (nombreMesa: string) => void;
 }) {
   const coincide = mesas.some(m => m.nombre === valorActual);
@@ -110,12 +142,16 @@ function SelectorMesaFamilia({
     <select
       value={valorActual}
       onChange={(e) => onCambiar(e.target.value)}
-      className={`${inputClase} max-w-[170px]`}
+      className={`${inputClase} max-w-[190px]`}
       aria-label="Mesa de esta familia"
     >
       <option value="">Sin mesa</option>
       {!coincide && valorActual && <option value={valorActual}>{valorActual} (texto anterior)</option>}
-      {mesas.map((m, i) => <option key={i} value={m.nombre}>{m.nombre}</option>)}
+      {mesas.map((m, i) => {
+        const o = ocupacionAlAsignar(resumen, m.nombre, familia.indice, familia.pases);
+        const etiqueta = o ? `${m.nombre} · ${o.ocupados}/${o.lugares}${o.sobrecupo > 0 ? " ⚠️ se pasa" : ""}` : m.nombre;
+        return <option key={i} value={m.nombre}>{etiqueta}</option>;
+      })}
     </select>
   );
 }
@@ -128,11 +164,15 @@ export default function PanelAcomodoMesas({
   onCambiarLugares,
   onBorrarMesa,
   onAsignarFamilia,
-  onImprimir
+  onImprimir,
+  confirmaciones,
+  estadoRSVP,
+  onRefrescarRSVP
 }: Props) {
   const [cantidadNueva, setCantidadNueva] = useState(3);
   const [lugaresNuevos, setLugaresNuevos] = useState(LUGARES_MESA_DEFAULT);
-  const resumen = resumenAcomodo({ mesas, invitados });
+  const resumen = resumenAcomodo({ mesas, invitados }, confirmaciones);
+  const rsvpCargado = estadoRSVP === "listo" && confirmaciones !== null;
   const { totales } = resumen;
 
   return (
@@ -156,6 +196,16 @@ export default function PanelAcomodoMesas({
           <span className="block text-lg font-bold text-slate-800">{totales.lugaresOcupados} / {totales.lugaresTotales}</span>
         </div>
       </div>
+
+      {/* Aviso global de sobrecupo: se ve sin tener que recorrer todas las tarjetas */}
+      {totales.mesasConSobrecupo > 0 && (
+        <div className="p-3 bg-rose-50 border border-rose-300 rounded-lg text-xs text-rose-700 font-semibold" role="alert">
+          ⚠️ {totales.mesasConSobrecupo} {totales.mesasConSobrecupo === 1 ? "mesa se pasa" : "mesas se pasan"} de su capacidad
+          ({totales.lugaresDeSobrecupo} {totales.lugaresDeSobrecupo === 1 ? "lugar" : "lugares"} de más en total):{" "}
+          {resumen.tablas.filter(t => t.sobrecupo > 0).map(t => `${t.nombre} (+${t.sobrecupo})`).join(", ")}.
+          Cambia una familia de mesa o sube los lugares de esa mesa.
+        </div>
+      )}
 
       {/* Alta rápida */}
       <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg space-y-2">
@@ -230,10 +280,13 @@ export default function PanelAcomodoMesas({
                 <ul className="space-y-1">
                   {tabla.familias.map(f => (
                     <li key={f.indice} className="flex items-center justify-between gap-2 text-xs text-slate-700">
-                      <span className="truncate">{f.nombre || "(sin nombre)"} <span className="text-slate-400">· {f.pases} {f.pases === 1 ? "pase" : "pases"}</span></span>
+                      <span className="truncate min-w-0">{f.nombre || "(sin nombre)"} <span className="text-slate-400">· {f.pases} {f.pases === 1 ? "pase" : "pases"}</span></span>
+                      <InsigniaRSVP familia={f} cargado={rsvpCargado} />
                       <SelectorMesaFamilia
                         valorActual={mesas[i].nombre}
                         mesas={mesas}
+                        resumen={resumen}
+                        familia={f}
                         onCambiar={(nombreMesa) => onAsignarFamilia(f.indice, nombreMesa)}
                       />
                     </li>
@@ -245,28 +298,90 @@ export default function PanelAcomodoMesas({
         </div>
       )}
 
-      {/* Sin mesa: SIEMPRE visible, para que ninguna familia quede fuera sin darse cuenta */}
-      <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-2">
-        <span className="block text-[11px] uppercase font-bold text-amber-700">
-          Familias sin mesa ({resumen.sinMesa.length})
-        </span>
-        {resumen.sinMesa.length === 0 ? (
-          <p className="text-[11px] text-amber-700">Todas las familias ya tienen mesa. ✅</p>
-        ) : (
-          <ul className="space-y-1">
-            {resumen.sinMesa.map(f => (
-              <li key={f.indice} className="flex items-center justify-between gap-2 text-xs text-slate-700">
-                <span className="truncate">{f.nombre || "(sin nombre)"} <span className="text-slate-400">· {f.pases} {f.pases === 1 ? "pase" : "pases"}</span></span>
-                <SelectorMesaFamilia
-                  valorActual={f.mesaSuelta}
-                  mesas={mesas}
-                  onCambiar={(nombreMesa) => onAsignarFamilia(f.indice, nombreMesa)}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+      {/* Sin mesa: SIEMPRE visible, para que ninguna familia quede fuera sin darse cuenta. Las que ya
+          confirmaron por RSVP van primero y resaltadas: son las que de verdad van a llegar. */}
+      {(() => {
+        const filaSinMesa = (f: ResumenAcomodo["sinMesa"][number]) => (
+          <li key={f.indice} className="flex items-center justify-between gap-2 text-xs text-slate-700">
+            <span className="truncate min-w-0">{f.nombre || "(sin nombre)"} <span className="text-slate-400">· {f.pases} {f.pases === 1 ? "pase" : "pases"}</span></span>
+            <InsigniaRSVP familia={f} cargado={rsvpCargado} />
+            <SelectorMesaFamilia
+              valorActual={f.mesaSuelta}
+              mesas={mesas}
+              resumen={resumen}
+              familia={f}
+              onCambiar={(nombreMesa) => onAsignarFamilia(f.indice, nombreMesa)}
+            />
+          </li>
+        );
+        const confirmadas = resumen.sinMesa.filter(f => f.rsvp === "si");
+        const sinRespuesta = resumen.sinMesa.filter(f => f.rsvp === "pendiente");
+        const noAsisten = resumen.sinMesa.filter(f => f.rsvp === "no");
+        return (
+          <div className="p-3 bg-amber-50 border border-amber-200 rounded-lg space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="block text-[11px] uppercase font-bold text-amber-700">
+                Familias sin mesa ({resumen.sinMesa.length})
+              </span>
+              <button
+                type="button"
+                onClick={onRefrescarRSVP}
+                disabled={estadoRSVP === "cargando" || estadoRSVP === "sin-guardar"}
+                className="text-[10px] font-bold text-indigo-600 hover:text-indigo-800 disabled:text-slate-400 disabled:cursor-not-allowed cursor-pointer"
+                title="Vuelve a leer las confirmaciones RSVP de esta invitación"
+              >
+                {estadoRSVP === "cargando" ? "Cargando RSVP…" : "↻ Actualizar RSVP"}
+              </button>
+            </div>
+
+            {estadoRSVP === "sin-guardar" && (
+              <p className="text-[11px] text-amber-700">
+                Esta invitación aún no se guarda en Supabase, así que no hay RSVP que cruzar. Guárdala para ver quién ya confirmó.
+              </p>
+            )}
+            {estadoRSVP === "error" && (
+              <p className="text-[11px] text-rose-600">
+                No se pudieron leer las confirmaciones RSVP. El acomodo funciona igual; usa «Actualizar RSVP» para reintentar.
+              </p>
+            )}
+
+            {resumen.sinMesa.length === 0 ? (
+              <p className="text-[11px] text-amber-700">Todas las familias ya tienen mesa. ✅</p>
+            ) : (
+              <>
+                {rsvpCargado && (
+                  <div className={`p-2 rounded-md border ${confirmadas.length > 0 ? "bg-white border-amber-400" : "bg-emerald-50 border-emerald-200"}`}>
+                    <span className={`block text-[11px] font-bold mb-1 ${confirmadas.length > 0 ? "text-amber-800" : "text-emerald-700"}`}>
+                      {confirmadas.length > 0
+                        ? `⚠️ ${confirmadas.length} ${confirmadas.length === 1 ? "familia confirmada" : "familias confirmadas"} sin mesa`
+                        : "✅ Todas las familias que confirmaron ya tienen mesa"}
+                    </span>
+                    {confirmadas.length > 0 && <ul className="space-y-1">{confirmadas.map(filaSinMesa)}</ul>}
+                  </div>
+                )}
+                {rsvpCargado ? (
+                  <>
+                    {sinRespuesta.length > 0 && (
+                      <div>
+                        <span className="block text-[10px] uppercase font-bold text-slate-500 mb-1">Aún sin respuesta ({sinRespuesta.length})</span>
+                        <ul className="space-y-1">{sinRespuesta.map(filaSinMesa)}</ul>
+                      </div>
+                    )}
+                    {noAsisten.length > 0 && (
+                      <div>
+                        <span className="block text-[10px] uppercase font-bold text-slate-500 mb-1">No asisten ({noAsisten.length})</span>
+                        <ul className="space-y-1">{noAsisten.map(filaSinMesa)}</ul>
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <ul className="space-y-1">{resumen.sinMesa.map(filaSinMesa)}</ul>
+                )}
+              </>
+            )}
+          </div>
+        );
+      })()}
     </div>
   );
 }

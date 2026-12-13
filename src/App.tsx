@@ -45,11 +45,12 @@ import { FondoListo, FONDOS_LISTOS } from "./fondosListos";
 import { FotoLista, FOTOS_LISTAS } from "./fotosListas";
 import { sanearFotosListas, sanearFondosListos, fotosListasEfectivas, fondosListosEfectivos } from "./creativos";
 import EditorCreativos from "./EditorCreativos";
-import PanelAcomodoMesas from "./PanelAcomodoMesas";
+import PanelAcomodoMesas, { EstadoCargaRSVP } from "./PanelAcomodoMesas";
 import { resolverMapasUbicacion, mapasCambiaron } from "./mapaUbicacion";
 import {
   mesasDeDatos, crearMesas, renombrarMesa, cambiarLugaresMesa, borrarMesa, familiasEnMesa,
-  asignarMesaFamilia, pasesActivosEnInvitacion, resumenAcomodo, generarHTMLAcomodoImprimible
+  asignarMesaFamilia, pasesActivosEnInvitacion, resumenAcomodo, generarHTMLAcomodoImprimible,
+  ocupacionAlAsignar, type ConfirmacionMinima
 } from "./acomodoMesas";
 
 // Inicializar cliente de Supabase a partir de variables de entorno (Vite las inyecta en build time)
@@ -5052,6 +5053,44 @@ export default function App() {
       return null;
     }
   });
+
+  // Acomodo de mesas: confirmaciones RSVP de la invitación abierta en el editor (tabla
+  // `confirmaciones`), solo lectura, para marcar en el panel qué familias ya confirmaron y avisar
+  // de las confirmadas sin mesa. Se leen al abrir la pestaña "Lista de invitados" y con el botón
+  // «Actualizar RSVP». Si la lectura falla, el acomodo sigue funcionando sin el cruce.
+  const supabaseRowIdRef = useRef<string | null>(supabaseRowId);
+  supabaseRowIdRef.current = supabaseRowId;
+  const [confirmacionesEditor, setConfirmacionesEditor] = useState<ConfirmacionMinima[] | null>(null);
+  const [estadoRSVPEditor, setEstadoRSVPEditor] = useState<EstadoCargaRSVP>("sin-guardar");
+  const cargarConfirmacionesEditor = async (rowId: string | null) => {
+    if (!rowId || !window.supabaseClient) {
+      setConfirmacionesEditor(null);
+      setEstadoRSVPEditor("sin-guardar");
+      return;
+    }
+    setEstadoRSVPEditor("cargando");
+    try {
+      const { data, error } = await window.supabaseClient
+        .from("confirmaciones")
+        .select("nombre_invitado, asistencia, num_personas, creado_en")
+        .eq("invitacion_id", rowId)
+        .order("creado_en", { ascending: false });
+      if (error) throw error;
+      // Si el admin cambió de invitación mientras llegaba la respuesta, no se mezclan datos.
+      if (rowId !== supabaseRowIdRef.current) return;
+      setConfirmacionesEditor((data || []) as ConfirmacionMinima[]);
+      setEstadoRSVPEditor("listo");
+    } catch {
+      if (rowId !== supabaseRowIdRef.current) return;
+      setConfirmacionesEditor(null);
+      setEstadoRSVPEditor("error");
+    }
+  };
+  useEffect(() => {
+    if (panelPestana !== "invitados") return;
+    cargarConfirmacionesEditor(supabaseRowId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [panelPestana, supabaseRowId]);
   // Marca de tiempo de "el cliente llenó su formulario" (intake_actualizado_en) tal como estaba
   // cuando el admin abrió ESTA invitación en el editor -- se compara contra el valor en vivo
   // antes de "Guardar en Supabase" (ver handleGuardarEnSupabase) para detectar si el cliente
@@ -7938,11 +7977,21 @@ export default function App() {
   };
 
   const handleAsignarFamiliaMesa = (indexInvitado: number, nombreMesa: string) => {
+    // Aviso al momento de asignar: la mesa sí se asigna (es aviso, no bloqueo), pero el admin se
+    // entera en el acto de que se pasa de su capacidad.
+    const familia = (datos.invitados || [])[indexInvitado];
+    if (familia && nombreMesa.trim()) {
+      const pases = Math.max(0, Math.floor(Number(familia.pases)) || 0);
+      const o = ocupacionAlAsignar(resumenAcomodo(datos), nombreMesa.trim(), indexInvitado, pases);
+      if (o && o.sobrecupo > 0) {
+        mostrarToast(`"${nombreMesa.trim()}" quedó con ${o.ocupados} de ${o.lugares} lugares: se pasa por ${o.sobrecupo}.`, "error");
+      }
+    }
     setDatos(prev => ({ ...prev, invitados: asignarMesaFamilia(prev.invitados || [], indexInvitado, nombreMesa) }));
   };
 
   const handleImprimirAcomodo = () => {
-    const html = generarHTMLAcomodoImprimible(datos.nombre || "Invitación", resumenAcomodo(datos));
+    const html = generarHTMLAcomodoImprimible(datos.nombre || "Invitación", resumenAcomodo(datos, confirmacionesEditor));
     const ventana = window.open("", "_blank");
     if (!ventana) {
       mostrarToast("Tu navegador bloqueó la ventana de impresión. Permite ventanas emergentes para este sitio e intenta de nuevo.", "error");
@@ -11465,6 +11514,7 @@ export default function App() {
                               type="text"
                               value={item.mesa || ""}
                               onChange={(e) => handleActualizarMesaInvitado(index, e.target.value)}
+                              list="sugerencias-mesas-acomodo"
                               placeholder="Sin asignar"
                               className="flex-1 min-w-0 px-2 py-1 bg-slate-50 border border-slate-200 rounded text-[11px] text-slate-700 outline-none focus:border-indigo-500"
                             />
@@ -11503,6 +11553,12 @@ export default function App() {
 
                 </div>
 
+                {/* Sugerencias para el campo libre "Mesa" de cada familia: las mesas ya definidas en el
+                    acomodo. El campo sigue siendo texto libre, esto solo evita errores de dedo. */}
+                <datalist id="sugerencias-mesas-acomodo">
+                  {mesasDeDatos(datos).map((m, i) => <option key={i} value={m.nombre} />)}
+                </datalist>
+
                 {/* Acomodo de mesas (2026-11-29) -- solo con pases activos; sin pases no hay lista de familias */}
                 {pasesActivosEnInvitacion(datos) && (
                   <PanelAcomodoMesas
@@ -11514,6 +11570,9 @@ export default function App() {
                     onBorrarMesa={handleBorrarMesaAcomodo}
                     onAsignarFamilia={handleAsignarFamiliaMesa}
                     onImprimir={handleImprimirAcomodo}
+                    confirmaciones={confirmacionesEditor}
+                    estadoRSVP={estadoRSVPEditor}
+                    onRefrescarRSVP={() => cargarConfirmacionesEditor(supabaseRowId)}
                   />
                 )}
               </div>

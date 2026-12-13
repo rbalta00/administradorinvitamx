@@ -153,7 +153,27 @@ export function asignarMesaFamilia(invitados: InvitadoDatos[], indexInvitado: nu
   return invitados.map((inv, i) => (i === indexInvitado ? { ...inv, mesa: limpio } : inv));
 }
 
-export interface FamiliaAcomodo { indice: number; nombre: string; pases: number }
+/** Estado de la respuesta de una familia en el RSVP (tabla `confirmaciones`). "pendiente" = aún
+ *  no hay ninguna respuesta con su nombre. */
+export type EstadoRSVP = "si" | "no" | "pendiente";
+
+/** Lo mínimo que se necesita de una fila de `confirmaciones` para cruzarla con las familias. */
+export interface ConfirmacionMinima {
+  nombre_invitado: string;
+  asistencia: "si" | "no";
+  num_personas?: number;
+  creado_en?: string;
+}
+
+export interface FamiliaAcomodo {
+  indice: number;
+  nombre: string;
+  pases: number;
+  /** Respuesta de RSVP. "pendiente" también cuando no se cargaron confirmaciones. */
+  rsvp: EstadoRSVP;
+  /** Personas que dijo traer en su RSVP (solo si confirmó). */
+  personasConfirmadas?: number;
+}
 
 export interface TablaAcomodo {
   indice: number;
@@ -174,6 +194,12 @@ export interface ResumenAcomodo {
     familiasAcomodadas: number;
     lugaresTotales: number;
     lugaresOcupados: number;
+    /** Mesas cuyos pases asignados pasan su capacidad. */
+    mesasConSobrecupo: number;
+    /** Suma de lugares que se pasan, entre todas las mesas. */
+    lugaresDeSobrecupo: number;
+    /** Familias que confirmaron "sí" por RSVP y todavía no tienen mesa. */
+    confirmadasSinMesa: number;
   };
 }
 
@@ -182,11 +208,44 @@ const pasesDe = (inv: InvitadoDatos): number => {
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
 
+const normalizarNombre = (n: string | undefined | null): string => (n || "").trim().toLowerCase();
+
+/** Cruza cada familia con su respuesta de RSVP, por nombre (mismo criterio que ya usa "Mis
+ *  Invitaciones": sin importar mayúsculas ni espacios de los extremos). Si una familia respondió
+ *  más de una vez, manda la respuesta más reciente. Devuelve un arreglo paralelo a `invitados`. */
+export function estadoRSVPPorFamilia(
+  invitados: InvitadoDatos[],
+  confirmaciones: ConfirmacionMinima[] | null | undefined
+): Array<{ rsvp: EstadoRSVP; personas?: number }> {
+  const ultima = new Map<string, ConfirmacionMinima>();
+  for (const c of confirmaciones || []) {
+    const k = normalizarNombre(c.nombre_invitado);
+    if (!k) continue;
+    const previa = ultima.get(k);
+    // Fechas ISO comparan bien como texto; sin fecha, gana la que llega después en la lista.
+    if (!previa || (c.creado_en || "") >= (previa.creado_en || "")) ultima.set(k, c);
+  }
+  return invitados.map(inv => {
+    const c = ultima.get(normalizarNombre(inv.nombre));
+    if (!c) return { rsvp: "pendiente" as const };
+    if (c.asistencia === "si") {
+      const n = Math.floor(Number(c.num_personas));
+      return { rsvp: "si" as const, personas: Number.isFinite(n) && n > 0 ? n : undefined };
+    }
+    return { rsvp: "no" as const };
+  });
+}
+
 /** Arma el acomodo completo a partir de los datos. Es la única fuente de los contadores, las
- *  tarjetas, la lista de sin mesa y el resumen imprimible. */
-export function resumenAcomodo(datos: Pick<InvitacionDatos, "mesas" | "invitados">): ResumenAcomodo {
+ *  tarjetas, la lista de sin mesa y el resumen imprimible. `confirmaciones` es opcional: sin ellas
+ *  todas las familias salen "pendiente" y el acomodo funciona igual. */
+export function resumenAcomodo(
+  datos: Pick<InvitacionDatos, "mesas" | "invitados">,
+  confirmaciones?: ConfirmacionMinima[] | null
+): ResumenAcomodo {
   const mesas = mesasDeDatos(datos);
   const invitados = datos.invitados || [];
+  const rsvps = estadoRSVPPorFamilia(invitados, confirmaciones);
   const porNombre = new Map<string, number>();
   mesas.forEach((m, i) => porNombre.set(m.nombre, i));
 
@@ -200,11 +259,12 @@ export function resumenAcomodo(datos: Pick<InvitacionDatos, "mesas" | "invitados
     const pases = pasesDe(inv);
     const textoMesa = (inv.mesa || "").trim();
     const idxMesa = textoMesa ? porNombre.get(textoMesa) : undefined;
+    const fam: FamiliaAcomodo = { indice, nombre, pases, rsvp: rsvps[indice].rsvp, personasConfirmadas: rsvps[indice].personas };
     if (idxMesa !== undefined) {
-      tablas[idxMesa].familias.push({ indice, nombre, pases });
+      tablas[idxMesa].familias.push(fam);
       tablas[idxMesa].ocupados += pases;
     } else {
-      sinMesa.push({ indice, nombre, pases, mesaSuelta: textoMesa });
+      sinMesa.push({ ...fam, mesaSuelta: textoMesa });
     }
   });
 
@@ -220,9 +280,27 @@ export function resumenAcomodo(datos: Pick<InvitacionDatos, "mesas" | "invitados
       familiasTotal: invitados.length,
       familiasAcomodadas,
       lugaresTotales: mesas.reduce((acc, m) => acc + m.lugares, 0),
-      lugaresOcupados: tablas.reduce((acc, t) => acc + t.ocupados, 0)
+      lugaresOcupados: tablas.reduce((acc, t) => acc + t.ocupados, 0),
+      mesasConSobrecupo: tablas.filter(t => t.sobrecupo > 0).length,
+      lugaresDeSobrecupo: tablas.reduce((acc, t) => acc + t.sobrecupo, 0),
+      confirmadasSinMesa: sinMesa.filter(f => f.rsvp === "si").length
     }
   };
+}
+
+/** Qué pasaría en `nombreMesa` si la familia `indiceFamilia` se sentara ahí: lugares ocupados
+ *  resultantes y cuánto se pasaría. Si la familia ya está en esa mesa, no se cuenta dos veces. */
+export function ocupacionAlAsignar(
+  resumen: ResumenAcomodo,
+  nombreMesa: string,
+  indiceFamilia: number,
+  pasesFamilia: number
+): { ocupados: number; lugares: number; sobrecupo: number } | null {
+  const t = resumen.tablas.find(x => x.nombre === nombreMesa);
+  if (!t) return null;
+  const yaEstaba = t.familias.some(f => f.indice === indiceFamilia);
+  const ocupados = t.ocupados + (yaEstaba ? 0 : pasesFamilia);
+  return { ocupados, lugares: t.lugares, sobrecupo: Math.max(0, ocupados - t.lugares) };
 }
 
 function escaparHTML(texto: string): string {
@@ -250,7 +328,7 @@ export function generarHTMLAcomodoImprimible(titulo: string, resumen: ResumenAco
   }).join("\n");
   const sinMesaHTML = resumen.sinMesa.length
     ? `<section class="mesa sin-mesa"><h2>Sin mesa asignada</h2><ul>${resumen.sinMesa.map(f =>
-        `<li><span>${escaparHTML(f.nombre)}</span><span>${f.pases} ${f.pases === 1 ? "lugar" : "lugares"}</span></li>`).join("")}</ul></section>`
+        `<li><span>${escaparHTML(f.nombre)}${f.rsvp === "si" ? " (confirmó)" : f.rsvp === "no" ? " (no asiste)" : ""}</span><span>${f.pases} ${f.pases === 1 ? "lugar" : "lugares"}</span></li>`).join("")}</ul></section>`
     : "";
   return `<!doctype html>
 <html lang="es">
