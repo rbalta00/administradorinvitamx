@@ -4735,9 +4735,14 @@ export default function App() {
     // enterarse de que el admin canceló (para no mostrarlo como un error real ni quedarse
     // esperando para siempre), así que puede registrar aquí un callback de cancelación.
     onCancelar?: () => void;
+    // Opcionales (2026-12-13, "Eventos pasados"): texto del botón de aceptar y estilo rojo para
+    // acciones destructivas e irreversibles. Sin ellos el modal se ve exactamente igual que
+    // siempre ("Proceder" en índigo), así que ningún otro uso se altera.
+    textoAceptar?: string;
+    destructivo?: boolean;
   } | null>(null);
 
-  const mostrarToast = (mensaje: string, tipo: "success" | "error" | "info" = "success") => {
+  const mostrarToast =(mensaje: string, tipo: "success" | "error" | "info" = "success") => {
     setToast({ mensaje, tipo });
   };
 
@@ -6042,6 +6047,49 @@ export default function App() {
           mostrarToast("Invitación eliminada del panel", "success");
         } catch (err: any) {
           mostrarToast("Error al eliminar: " + err.message, "error");
+        }
+      }
+    });
+  };
+
+  // Eliminación PERMANENTE de una invitación de un evento pasado (2026-12-13). Decisión de Isaac:
+  // las invitaciones de eventos pasados se CONSERVAN visibles en la pestaña «Eventos pasados» y
+  // solo se borran cuando él lo decide, a mano, con este botón -- nada en la app las borra solo.
+  // Sin confirmar el diálogo no se escribe nada. Las 4 FK hacia `invitaciones` (confirmaciones,
+  // abonos, avisos_pago, checkins) son ON DELETE CASCADE (verificado en la base real), por eso la
+  // advertencia lo dice explícito: no es solo el registro del panel, también se van sus pagos/RSVP
+  // y el enlace público (/v/<codigo>) deja de abrir.
+  const handleEliminarInvitacionPasada = (row: InvitacionGuardadaRow) => {
+    if (!invitacionEsPasada(row)) return; // defensa: este botón solo existe para eventos pasados/archivados
+    const nombre = nombreReal(row.nombre_quinceanera) || "esta invitación";
+    const tipo = TIPOS_EVENTO.find(t => t.id === tipoEventoDeFila(row))?.label || "XV Años";
+    const fecha = row.fecha_fiesta ? new Date(row.fecha_fiesta + "T00:00:00").toLocaleDateString("es-MX") : "sin fecha";
+    setConfirmModal({
+      titulo: "Eliminar invitación de forma permanente",
+      mensaje: `Vas a borrar "${nombre}" (${tipo}, ${fecha}) de la base de datos. El enlace público de esta invitación dejará de funcionar y ya no se podrá abrir. También se borrarán sus confirmaciones (RSVP), abonos y pagos registrados, avisos de pago y registros de control de acceso. Esta acción no se puede deshacer. Si quieres conservar una copia, cancela y usa «Descargar respaldo (JSON)» en el menú ⋯ de esta invitación.`,
+      textoAceptar: "Sí, eliminar para siempre",
+      destructivo: true,
+      onAceptar: async () => {
+        if (!window.supabaseClient) {
+          mostrarToast("No hay conexión con Supabase: no se eliminó nada", "error");
+          return;
+        }
+        try {
+          // .select("id") para comprobar que de verdad se borró una fila (un delete que no
+          // coincide con nada no devuelve error y se daría por bueno sin haber borrado nada).
+          const { data, error } = await window.supabaseClient.from("invitaciones").delete().eq("id", row.id).select("id");
+          if (error) throw error;
+          if (!data || data.length === 0) throw new Error("no se encontró la invitación en la base de datos");
+          setListaInvitaciones(prev => prev.filter(r => r.id !== row.id));
+          setInvitacionFilaExpandidaId(prev => prev === row.id ? null : prev);
+          if (supabaseRowId === row.id) {
+            setSupabaseRowId(null);
+            setIntakeBaselineAlAbrir(null);
+            try { localStorage.removeItem("xv_supabase_row_id"); } catch {}
+          }
+          mostrarToast(`"${nombre}" eliminada de forma permanente`, "success");
+        } catch (err: any) {
+          mostrarToast("Error al eliminar: " + (err?.message || "intenta de nuevo"), "error");
         }
       }
     });
@@ -11973,9 +12021,9 @@ export default function App() {
                   confirmModal.onAceptar();
                   setConfirmModal(null);
                 }}
-                className="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-extrabold rounded-lg transition cursor-pointer shadow-sm"
+                className={`px-4 py-2 text-white text-xs font-extrabold rounded-lg transition cursor-pointer shadow-sm ${confirmModal.destructivo ? "bg-rose-600 hover:bg-rose-700" : "bg-indigo-600 hover:bg-indigo-700"}`}
               >
-                Proceder
+                {confirmModal.textoAceptar || "Proceder"}
               </button>
             </div>
           </div>
@@ -12290,6 +12338,12 @@ export default function App() {
               </div>
             )}
 
+            {listaInvitaciones.length > 0 && pestanaListaInvitaciones === "pasados" && (
+              <p className="text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 mb-3 leading-relaxed">
+                Aquí se <strong>conservan</strong> las invitaciones de eventos que ya pasaron (y las archivadas). Se abren igual que las demás con «Abrir en editor». Nada se borra solo: únicamente tú puedes eliminarlas con el botón «Eliminar», que siempre pide confirmación antes de borrar.
+              </p>
+            )}
+
             {listaInvitaciones.length > 0 && (
               <div className="flex gap-1.5 mb-3 mt-3 flex-wrap">
                 {/* Filtro por tipo de evento (2026-11-19) -- se combina con la pestaña de
@@ -12443,6 +12497,19 @@ export default function App() {
                         >
                           Abrir en editor
                         </button>
+                        {/* «Eliminar» solo existe en la pestaña «Eventos pasados» (2026-12-13): esas
+                            invitaciones se conservan y solo se borran cuando Isaac lo decide, siempre
+                            tras el diálogo de confirmación de handleEliminarInvitacionPasada. */}
+                        {pestanaListaInvitaciones === "pasados" && (
+                          <button
+                            type="button"
+                            onClick={() => handleEliminarInvitacionPasada(row)}
+                            title="Eliminar esta invitación de forma permanente (pide confirmación)"
+                            className="shrink-0 px-3 py-1.5 bg-white hover:bg-rose-50 border border-rose-300 text-rose-600 text-[10px] font-bold rounded-lg transition inline-flex items-center gap-1"
+                          >
+                            <Trash2 className="w-3 h-3" /> Eliminar
+                          </button>
+                        )}
                         {/* Botones esenciales a la vista (2026-12-06): link de la invitación y
                             «Enviar formulario» sin tener que expandir la fila. Reutilizan los mismos
                             handlers del detalle expandido; el candado de entrega (link final solo al
@@ -12544,12 +12611,16 @@ export default function App() {
                                   >
                                     <Download className="w-3.5 h-3.5 text-slate-500" /> Descargar respaldo (JSON)
                                   </button>
-                                  <button
-                                    onClick={() => { setInvitacionMenuAbiertoId(null); handleEliminarInvitacionGuardada(row); }}
-                                    className="w-full text-left px-3 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50 flex items-center gap-2"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" /> Eliminar registro
-                                  </button>
+                                  {/* En «Eventos pasados» el borrado va solo por el botón «Eliminar» del
+                                      renglón (advertencia completa); en las vigentes queda igual. */}
+                                  {pestanaListaInvitaciones !== "pasados" && (
+                                    <button
+                                      onClick={() => { setInvitacionMenuAbiertoId(null); handleEliminarInvitacionGuardada(row); }}
+                                      className="w-full text-left px-3 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50 flex items-center gap-2"
+                                    >
+                                      <Trash2 className="w-3.5 h-3.5" /> Eliminar registro
+                                    </button>
+                                  )}
                                 </div>
                               </>
                             )}

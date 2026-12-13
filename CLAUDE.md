@@ -35,6 +35,15 @@ Entrada escrita por Muse (el asistente de Isaac) a petición suya, para que cual
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Eventos pasados se conservan; «Eliminar» solo a mano y con confirmación (2026-12-13)
+
+Decisión de Isaac: las invitaciones de eventos pasados se CONSERVAN visibles y solo él las borra, cuando decida. La pestaña «Eventos pasados» de «Mis Invitaciones» ya existía (evento_pasado + archivada, vía `invitacionEsPasada`) y muestra tipo de evento, nombre, fecha y estatus con «Abrir en editor»; se le agregó un aviso explicativo y, **solo en esa pestaña**, un botón rojo «Eliminar» por renglón (`handleEliminarInvitacionPasada`, `src/App.tsx`).
+- Sin confirmar el diálogo no se escribe nada. Al aceptar hace `delete().eq("id").select("id")` en `invitaciones` y verifica que se borró una fila. El diálogo advierte que el enlace público (`/v/<codigo>`) deja de funcionar.
+- **Las 4 FK hacia `invitaciones` (`confirmaciones`, `abonos`, `avisos_pago`, `checkins`) son `ON DELETE CASCADE`** (verificado en la base real, solo lectura de `pg_constraint`): borrar una invitación también borra sus RSVP, **sus abonos/pagos** (baja el histórico del dashboard de Ingresos) y sus check-ins. El diálogo lo dice y recomienda bajar antes «Descargar respaldo (JSON)».
+- `confirmModal` ganó `textoAceptar?`/`destructivo?` opcionales (sin ellos se ve igual que siempre).
+- En la pestaña pasados se oculta «Eliminar registro» del menú ⋯ (su texto viejo dice que el link sigue abriendo, falso con links cortos); en las vigentes ese menú y su texto **no se tocaron** y siguen así — pendiente decidir si se actualiza esa advertencia.
+- No hay restricción por usuario (isaac/vladimir/nidia/admin): cualquiera con acceso al editor ve el botón; la protección es la confirmación. No se tocó invitación pública, RSVP, mesas, cobros, Panel WhatsApp ni la landing.
+
 ## Acomodo de mesas: cruce con RSVP, aviso de sobrecupo y ocupación al asignar (2026-12-13)
 
 Completa el acomodo de mesas ya existente (commit `2062135`: `src/acomodoMesas.ts` + `src/PanelAcomodoMesas.tsx`; mesas en `datos.mesas`, asignación escribiendo el `mesa` de cada familia, así el pase y el link corto `m` siguen igual). **No se tocó `templates.ts`, el pase ni los links.**
