@@ -168,6 +168,10 @@ interface InvitacionGuardadaRow {
   // FK `cliente_id` en list-invitaciones.ts/get-invitacion.ts -- ver resolverClienteId en este
   // archivo para cómo se resuelve/crea al guardar.
   cliente_id: string | null;
+  // Marca de «invitación de prueba» (2026-12-13, columna `es_prueba`, tri-estado): null =
+  // automático (es prueba si el nombre contiene «prueba»), true = forzada a «Pruebas», false =
+  // forzada a clientes reales. Ver invitacionEsPrueba.
+  es_prueba?: boolean | null;
   clientes: { folio: number; nombre: string | null; telefono_whatsapp: string } | null;
 }
 
@@ -941,6 +945,10 @@ function nombreReal(nombre: string | null | undefined): string {
   const limpio = (nombre || "").trim();
   return limpio && limpio !== MARCADOR_SIN_NOMBRE ? limpio : "";
 }
+// ¿El nombre indica una invitación de prueba? (PRUEBA, PRUEBA2, Ximena Prueba...) -- sin acentos
+// ni mayúsculas. Es solo el criterio AUTOMÁTICO; la marca explícita `es_prueba` lo manda si existe.
+const nombreIndicaPrueba = (nombre: string | null | undefined): boolean =>
+  (nombre || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().includes("prueba");
 // Saludo neutro cuando la ficha aún no tiene nombre: "Hola Sofía" o solo "Hola".
 const saludoClienta = (nombre: string | null | undefined): string => {
   const n = nombreReal(nombre);
@@ -5265,7 +5273,7 @@ export default function App() {
   // -- el caso normal -- la lista se veía vacía pese a que sí había datos cargados; "🔥 Requieren
   // atención" sigue existiendo, solo deja de ser la vista inicial) -- ver el onClick que abre
   // "Mis Invitaciones", que la resetea a "activas" cada vez que se abre el panel.
-  const [pestanaListaInvitaciones, setPestanaListaInvitaciones] = useState<"atencion" | "activas" | "pasados">("activas");
+  const [pestanaListaInvitaciones, setPestanaListaInvitaciones] = useState<"atencion" | "activas" | "pasados" | "pruebas">("activas");
   // Filtro por tipo de evento (2026-11-19) -- se combina con la pestaña de estado y el
   // buscador de arriba, todo sobre la lista ya cargada (sin pedir nada nuevo a Supabase).
   const [filtroEventoInvitaciones, setFiltroEventoInvitaciones] = useState<"todos" | GrupoFiltroEvento>("todos");
@@ -6061,7 +6069,8 @@ export default function App() {
   // y el enlace público (/v/<codigo>) deja de abrir.
   const handleEliminarInvitacionPasada = (row: InvitacionGuardadaRow) => {
     if (!puedeEliminarPasadas) return; // defensa: solo Isaac (ver puedeEliminarPasadas)
-    if (!invitacionEsPasada(row)) return; // defensa: este botón solo existe para eventos pasados/archivados
+    // defensa: este botón solo existe para eventos pasados/archivados y para invitaciones de prueba
+    if (!invitacionEsPasada(row) && !invitacionEsPrueba(row)) return;
     const nombre = nombreReal(row.nombre_quinceanera) || "esta invitación";
     const tipo = TIPOS_EVENTO.find(t => t.id === tipoEventoDeFila(row))?.label || "XV Años";
     const fecha = row.fecha_fiesta ? new Date(row.fecha_fiesta + "T00:00:00").toLocaleDateString("es-MX") : "sin fecha";
@@ -6094,6 +6103,33 @@ export default function App() {
         }
       }
     });
+  };
+
+  // Marca / desmarca una invitación como «prueba» (2026-12-13) y la mueve entre la pestaña
+  // «Pruebas» y las listas de clientes reales. Se guarda en la propia fila (`es_prueba`, solo esa
+  // columna -- guardarEnSupabase nunca la toca, así el editor no puede borrarla al guardar el
+  // diseño). `true` = prueba; `false` = cliente real (también anula el criterio automático por
+  // nombre cuando el nombre trae «prueba» pero se marcó por error). No borra nada y es reversible.
+  const handleMarcarComoPrueba = async (row: InvitacionGuardadaRow, esPrueba: boolean) => {
+    if (!window.supabaseClient) {
+      mostrarToast("No hay conexión con Supabase: no se guardó la marca", "error");
+      return;
+    }
+    try {
+      const { data, error } = await window.supabaseClient
+        .from("invitaciones")
+        .update({ es_prueba: esPrueba })
+        .eq("id", row.id)
+        .select("id");
+      if (error) throw error;
+      if (!data || data.length === 0) throw new Error("no se encontró la invitación en la base de datos");
+      setListaInvitaciones(prev => prev.map(r => r.id === row.id ? { ...r, es_prueba: esPrueba } : r));
+      setInvitacionFilaExpandidaId(prev => prev === row.id ? null : prev);
+      const nombre = nombreReal(row.nombre_quinceanera) || "La invitación";
+      mostrarToast(esPrueba ? `"${nombre}" se movió a «Pruebas»` : `"${nombre}" regresó a clientes reales`, "success");
+    } catch (err: any) {
+      mostrarToast("Error al guardar la marca de prueba: " + (err?.message || "intenta de nuevo"), "error");
+    }
   };
 
   // Actualiza solo la fecha de vigencia (bookkeeping del admin) de una fila ya guardada.
@@ -7004,8 +7040,9 @@ export default function App() {
     setBusquedaInvitaciones("");
     setFiltroEstatusInvitaciones("todos");
     setFiltroEventoInvitaciones("todos");
+    const esPrueba = invitacionesPruebasTab.some(r => r.id === id);
     const esPasada = invitacionesPasadasTab.some(r => r.id === id);
-    setPestanaListaInvitaciones(esPasada ? "pasados" : "activas");
+    setPestanaListaInvitaciones(esPrueba ? "pruebas" : esPasada ? "pasados" : "activas");
     setInvitacionFilaExpandidaId(id);
   };
 
@@ -9035,13 +9072,23 @@ export default function App() {
   // el mismo login de Basic Auth que ya distingue isaac/vladimir/nidia/admin (usuarioActual, de
   // /api/whoami). Mientras el usuario no se haya resuelto (null) o sea cualquier otro, no hay botón.
   const puedeEliminarPasadas = (usuarioActual || "").trim().toLowerCase() === "isaac";
-  const invitacionesUrgentes = listaInvitaciones.filter(row => invitacionEsProxima(row) && invitacionTienePendiente(row));
-  const invitacionesActivasTab = listaInvitaciones.filter(row => !invitacionEsPasada(row));
-  const invitacionesPasadasTab = listaInvitaciones.filter(invitacionEsPasada);
+  // «Pruebas» (2026-12-13): la marca explícita `es_prueba` manda; si es null, decide el nombre
+  // (contiene «prueba»). Las pruebas viven SOLO en su pestaña: nunca entran a Requieren atención /
+  // Activas / Eventos pasados, ni a sus conteos, y los clientes reales nunca entran a Pruebas.
+  const invitacionEsPrueba = (row: InvitacionGuardadaRow) =>
+    typeof row.es_prueba === "boolean" ? row.es_prueba : nombreIndicaPrueba(row.nombre_quinceanera);
+  const invitacionesPruebasTab = listaInvitaciones.filter(invitacionEsPrueba);
+  const invitacionesReales = listaInvitaciones.filter(row => !invitacionEsPrueba(row));
+  const invitacionesUrgentes = invitacionesReales.filter(row => invitacionEsProxima(row) && invitacionTienePendiente(row));
+  const invitacionesActivasTab = invitacionesReales.filter(row => !invitacionEsPasada(row));
+  const invitacionesPasadasTab = invitacionesReales.filter(invitacionEsPasada);
+  // Universo de la vista actual: pruebas por un lado, clientes reales por el otro (para los
+  // conteos de los chips de tipo de evento).
+  const invitacionesDeLaVista = pestanaListaInvitaciones === "pruebas" ? invitacionesPruebasTab : invitacionesReales;
   // Para el archivado en lote: invitaciones cuyo evento ya pasó y que todavía no se han
   // archivado a mano -- se auto-marcan "evento_pasado" al cargar la lista (ver
   // cargarListaInvitaciones), así que este botón solo necesita dar el siguiente paso.
-  const invitacionesArchivablesPorEventoPasado = listaInvitaciones.filter(r => r.estado === "evento_pasado");
+  const invitacionesArchivablesPorEventoPasado = invitacionesReales.filter(r => r.estado === "evento_pasado");
 
   // Dashboard de ingresos: abonosTodos (tabla `abonos`, con fecha real de cada pago) es la
   // fuente para el histórico mes a mes; listaInvitaciones sirve para los totales por
@@ -9086,7 +9133,7 @@ export default function App() {
   // cada tipo en total (igual que el conteo de las pestañas de estado).
   const conteoPorGrupoEvento = (() => {
     const mapa: Record<GrupoFiltroEvento, number> = { xv: 0, boda: 0, cumpleanos: 0, otros: 0 };
-    for (const r of listaInvitaciones) mapa[grupoFiltroEventoDeFila(r)]++;
+    for (const r of invitacionesDeLaVista) mapa[grupoFiltroEventoDeFila(r)]++;
     return mapa;
   })();
 
@@ -9099,6 +9146,11 @@ export default function App() {
     const qDigitos = busquedaInvitaciones.replace(/[^0-9]/g, "");
     return listaInvitaciones.filter(row => {
       if (pestanaListaInvitaciones === "atencion" && !invitacionesUrgentes.includes(row)) return false;
+      if (pestanaListaInvitaciones === "pruebas") {
+        if (!invitacionEsPrueba(row)) return false;
+      } else if (invitacionEsPrueba(row)) {
+        return false; // las pruebas nunca se mezclan con las listas de clientes reales
+      }
       if (pestanaListaInvitaciones === "activas" && invitacionEsPasada(row)) return false;
       if (pestanaListaInvitaciones === "pasados" && !invitacionEsPasada(row)) return false;
       if (filtroEventoInvitaciones !== "todos" && grupoFiltroEventoDeFila(row) !== filtroEventoInvitaciones) return false;
@@ -12331,6 +12383,7 @@ export default function App() {
                   { id: "atencion" as const, label: "🔥 Requieren atención", n: invitacionesUrgentes.length },
                   { id: "activas" as const, label: "Activas", n: invitacionesActivasTab.length },
                   { id: "pasados" as const, label: "Eventos pasados", n: invitacionesPasadasTab.length },
+                  { id: "pruebas" as const, label: "🧪 Pruebas", n: invitacionesPruebasTab.length },
                 ]).map(tab => (
                   <button
                     key={tab.id}
@@ -12341,6 +12394,12 @@ export default function App() {
                   </button>
                 ))}
               </div>
+            )}
+
+            {listaInvitaciones.length > 0 && pestanaListaInvitaciones === "pruebas" && (
+              <p className="text-[11px] text-slate-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3 leading-relaxed">
+                Aquí van las invitaciones <strong>de prueba</strong>, separadas de los clientes reales: las que tienen «prueba» en el nombre y las que marques con «Marcar como prueba» (menú ⋯ de cada invitación). Si una quedó aquí por error, usa «Regresar a clientes reales».{puedeEliminarPasadas ? " Solo tú (Isaac) puedes eliminarlas con el botón «Eliminar», que siempre pide confirmación." : " La eliminación está reservada a Isaac."}
+              </p>
             )}
 
             {listaInvitaciones.length > 0 && pestanaListaInvitaciones === "pasados" && (
@@ -12356,7 +12415,7 @@ export default function App() {
                     Bautizo/Primera Comunión/Graduación/Baby Shower/Aniversario van agrupados en
                     "Otros" para no llenar esta fila de opciones poco usadas. */}
                 {([
-                  { id: "todos" as const, label: "Todos", n: listaInvitaciones.length },
+                  { id: "todos" as const, label: "Todos", n: invitacionesDeLaVista.length },
                   { id: "xv" as const, label: "🎂 XV", n: conteoPorGrupoEvento.xv },
                   { id: "boda" as const, label: "💍 Bodas", n: conteoPorGrupoEvento.boda },
                   { id: "cumpleanos" as const, label: "🎉 Cumpleaños", n: conteoPorGrupoEvento.cumpleanos },
@@ -12505,7 +12564,7 @@ export default function App() {
                         {/* «Eliminar» solo existe en la pestaña «Eventos pasados» (2026-12-13): esas
                             invitaciones se conservan y solo se borran cuando Isaac lo decide, siempre
                             tras el diálogo de confirmación de handleEliminarInvitacionPasada. */}
-                        {pestanaListaInvitaciones === "pasados" && puedeEliminarPasadas && (
+                        {(pestanaListaInvitaciones === "pasados" || pestanaListaInvitaciones === "pruebas") && puedeEliminarPasadas && (
                           <button
                             type="button"
                             onClick={() => handleEliminarInvitacionPasada(row)}
@@ -12605,6 +12664,12 @@ export default function App() {
                                 <div className="fixed inset-0 z-10" onClick={() => setInvitacionMenuAbiertoId(null)} />
                                 <div className="absolute right-0 top-full mt-1 z-20 w-52 bg-white border border-slate-200 rounded-lg shadow-xl py-1">
                                   <button
+                                    onClick={() => { setInvitacionMenuAbiertoId(null); handleMarcarComoPrueba(row, !invitacionEsPrueba(row)); }}
+                                    className="w-full text-left px-3 py-1.5 text-[11px] text-slate-700 hover:bg-slate-50 flex items-center gap-2"
+                                  >
+                                    <span className="w-3.5 text-center">🧪</span> {invitacionEsPrueba(row) ? "Regresar a clientes reales" : "Marcar como prueba"}
+                                  </button>
+                                  <button
                                     onClick={() => { setInvitacionMenuAbiertoId(null); handleDuplicarInvitacionGuardada(row); }}
                                     className="w-full text-left px-3 py-1.5 text-[11px] text-slate-700 hover:bg-slate-50 flex items-center gap-2"
                                   >
@@ -12618,7 +12683,7 @@ export default function App() {
                                   </button>
                                   {/* En «Eventos pasados» el borrado va solo por el botón «Eliminar» del
                                       renglón (advertencia completa); en las vigentes queda igual. */}
-                                  {pestanaListaInvitaciones !== "pasados" && (
+                                  {pestanaListaInvitaciones !== "pasados" && pestanaListaInvitaciones !== "pruebas" && (
                                     <button
                                       onClick={() => { setInvitacionMenuAbiertoId(null); handleEliminarInvitacionGuardada(row); }}
                                       className="w-full text-left px-3 py-1.5 text-[11px] text-rose-600 hover:bg-rose-50 flex items-center gap-2"

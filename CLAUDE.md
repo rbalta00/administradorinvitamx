@@ -35,6 +35,16 @@ Entrada escrita por Muse (el asistente de Isaac) a petición suya, para que cual
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
+## Pestaña «Pruebas» separada de clientes reales (2026-12-13)
+
+Ampliación del encargo anterior: las invitaciones de prueba tienen su pestaña «🧪 Pruebas» en «Mis Invitaciones» y los clientes reales (vigentes y pasados) nunca se mezclan con ellas.
+- **Columna nueva `invitaciones.es_prueba boolean` (nullable, tri-estado)**, migración `supabase/migrations/20261213000000_add_es_prueba_invitaciones.sql`, **ya aplicada a la base real** (aditiva, sin tocar filas; 32 filas, ninguna con marca al aplicarla). `NULL` = automático (es prueba si `nombre_quinceanera` contiene «prueba», sin acentos/mayúsculas: `nombreIndicaPrueba`), `TRUE` = forzada a Pruebas, `FALSE` = forzada a clientes reales (anula el criterio por nombre si se marcó por error). Va como columna y no dentro de `datos_completos` porque el editor reescribe ese jsonb completo al guardar y podría borrar la marca; `guardarEnSupabase` nunca toca `es_prueba`.
+- **Endpoints**: `api/admin/list-invitaciones.ts` y `get-invitacion.ts` ahora seleccionan `es_prueba`. Si algún día se recrea la base, la columna debe existir antes de desplegar (si no, la lista falla entera).
+- **Helper único `invitacionEsPrueba(row)`** (`row.es_prueba` si es booleano; si no, por nombre). Las listas `invitacionesReales`/`invitacionesPruebasTab` parten de él: Requieren atención / Activas / Eventos pasados / «Archivar N pasados» y los conteos de los chips de tipo de evento usan solo reales; la pestaña Pruebas usa solo pruebas.
+- **Acción**: ítem en el menú ⋯ de cada invitación, «Marcar como prueba» / «Regresar a clientes reales» (`handleMarcarComoPrueba`, `update({es_prueba}).select("id")`, sin confirmación porque es reversible y no borra nada).
+- **«Eliminar» también en Pruebas**, mismas reglas que en Eventos pasados: solo Isaac, siempre con confirmación (`handleEliminarInvitacionPasada`, ahora acepta pasadas **o** pruebas). En Pruebas se oculta «Eliminar registro» del menú ⋯, igual que en pasados; el de las vigentes no cambió.
+- Pendiente a decidir: el dashboard «💰 Ingresos» y el «Respaldo completo» siguen contando/incluyendo las pruebas (no se tocó cobros).
+
 ## Eventos pasados se conservan; «Eliminar» solo a mano y con confirmación (2026-12-13)
 
 Decisión de Isaac: las invitaciones de eventos pasados se CONSERVAN visibles y solo él las borra, cuando decida. La pestaña «Eventos pasados» de «Mis Invitaciones» ya existía (evento_pasado + archivada, vía `invitacionEsPasada`) y muestra tipo de evento, nombre, fecha y estatus con «Abrir en editor»; se le agregó un aviso explicativo y, **solo en esa pestaña**, un botón rojo «Eliminar» por renglón (`handleEliminarInvitacionPasada`, `src/App.tsx`).
